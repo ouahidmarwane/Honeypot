@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Attaques web{% endblock %}
+{% block ranged %}data-ranged="1"{% endblock %}
+{% block h1 %}Attaques web{% endblock %}
+{% block crumb %}{{ attacks | num }} attaques sur {{ total | num }} requêtes · {{ RANGES[key][1] }}{% endblock %}
+{% block toolbar %}{{ ui.ranges(key) }}{% endblock %}
+{% block body %}
+<div class="grid g-3">
+  <section class="panel rise">
+    <div class="head"><h2>Types d'attaque</h2></div>
+    {{ ui.explain("Chaque requête est comparée à des signatures : Log4Shell, injection de commande, SQL, traversée de répertoires, sondes de CVE connues, recherche de fichiers secrets (.env, .git).") }}
+    {% set cmax = cats[0].n if cats else 0 %}
+    <div class="rank">
+      {% for c in cats %}
+      <a class="it {{ 'lead' if loop.first }}" href="#" data-tech="{{ c.id }}"><span class="k"><span class="acc">{{ c.id }}</span> <span class="sec" style="font-family: var(--sans)">{{ c.name }}</span></span><span class="n">{{ c.n | num }}</span>
+        <span class="bar"><i style="--w: {{ c.n | pct(cmax) }}%"></i></span></a>
+      {% else %}<p class="empty">Aucune attaque détectée</p>{% endfor %}
+    </div>
+  </section>
+  <section class="panel rise" style="--k: 1">
+    <div class="head"><h2>Chemins visés</h2></div>
+    {{ ui.explain("Les URL les plus demandées. Elles révèlent les logiciels recherchés : WordPress, phpMyAdmin, routeurs GPON, PHPUnit.") }}
+    {{ ui.rank(paths, '/search?q=') }}
+  </section>
+  <section class="panel rise" style="--k: 2">
+    <div class="head"><h2>Outils (User-Agent)</h2></div>
+    {{ ui.explain("L'en-tête User-Agent identifie souvent l'outil : zgrab et masscan pour le scan de masse, Nuclei pour la recherche de vulnérabilités, python-requests pour les scripts.") }}
+    {{ ui.rank(uas) }}
+  </section>
+</div>
+
+<div class="filters" style="margin-top: 24px">
+  <nav class="seg">
+    <a href="?r={{ key }}" class="{{ 'on' if not only }}">Toutes les requêtes</a>
+    <a href="?r={{ key }}&attacks=1" class="{{ 'on' if only }}">Attaques seulement</a>
+  </nav>
+</div>
+<section class="panel flush rise" style="--k: 3">
+  <table class="rows">
+    <thead><tr><th>Heure (UTC)</th><th>IP</th><th>Requête</th><th>User-Agent</th><th>Techniques</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr data-href="/attacker/{{ r.src_ip }}">
+      <td class="mono muted">{{ r.ts | day }}</td>
+      <td class="mono">{{ r.src_ip }}</td>
+      <td class="mono break">{{ r.method }} {{ r.path }}{% if r.query %}?{{ r.query }}{% endif %}
+        {% if r.body %}<div class="muted" style="margin-top: 4px">{{ r.body[:240] }}</div>{% endif %}</td>
+      <td class="mono muted break">{{ (r.user_agent or '')[:60] }}</td>
+      <td>{{ ui.techtags(r.techniques) }}</td>
+    </tr>
+    {% else %}<tr><td colspan="5" class="empty">Aucune requête</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

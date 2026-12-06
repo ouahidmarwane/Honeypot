@@ -1,0 +1,90 @@
+# Ports publics : 22 (SSH), 23 (Telnet), 80 (HTTP), 21 (FTP) + 30000-30009 (FTP passif)
+# Le VRAI SSH d'administration du VPS doit être déplacé sur un autre port (voir README).
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  honeypot:
+    <<: *hardening
+    build: .
+    image: honeypot:latest
+    command: ["python", "-m", "honeypot.main"]
+    env_file: .env
+    ports:
+      - "22:2222"
+      - "23:2323"
+      - "80:8080"
+      - "21:2121"
+      - "30000-30009:30000-30009"
+    volumes:
+      - ./data:/data
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 256
+    networks: [honeynet]
+
+  dashboard:
+    <<: *hardening
+    build: .
+    image: honeypot:latest
+    depends_on: [honeypot]
+    command: ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "dashboard.app:app"]
+    env_file: .env
+    ports:
+      - "127.0.0.1:5000:5000"   # jamais exposé sur Internet : accès via tunnel SSH
+    environment:
+      # trois sources isolées, chacune dans son propre dossier ; sélecteur en haut à gauche du dashboard
+      HP_DASH_SOURCES: "honeypot=/data,vms=/data-vms,demo=/data-demo"
+    volumes:
+      - ./data:/data
+      - ./data-vms:/data-vms
+      - ./data-demo:/data-demo
+      - ./geoip:/app/geoip:ro   # base DB-IP Lite (scripts/fetch_geo.py) pour la carte du monde
+    mem_limit: 256m
+    networks: [adminnet]
+
+  analyzer:
+    <<: *hardening
+    build: .
+    image: honeypot:latest
+    depends_on: [honeypot]
+    command: ["python", "-m", "analyzer"]   # analyse IA toutes les HP_AI_INTERVAL secondes
+    env_file: .env
+    environment:
+      HP_AI_DATA_DIRS: "/data,/data-vms,/data-demo"   # chaque source analysée séparément
+    volumes:
+      - ./data:/data
+      - ./data-vms:/data-vms
+      - ./data-demo:/data-demo
+    mem_limit: 1g
+    cpus: 1.0
+    network_mode: none   # aucun accès réseau : l'analyse est 100 % locale
+
+  collector:
+    <<: *hardening
+    build: .
+    image: honeypot:latest
+    command: ["python", "-m", "collector", "serve"]
+    env_file: .env
+    environment:
+      HP_VM_DATA_DIR: /data-vms
+    ports:
+      # à lier à l'IP du réseau des VMs leurres (ex. 10.10.0.1), jamais à Internet
+      - "${HP_COLLECTOR_BIND:-127.0.0.1}:8443:8443"
+    volumes:
+      - ./data-vms:/data-vms
+      - ./certs:/certs:ro
+    mem_limit: 256m
+    networks: [vmnet]
+
+networks:
+  honeynet: {}
+  adminnet: {}
+  vmnet: {}

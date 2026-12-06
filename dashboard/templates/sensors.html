@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Capteurs VM{% endblock %}
+{% block h1 %}Capteurs VM{% endblock %}
+{% block crumb %}{{ sensors | length }} VM supervisée(s){% endblock %}
+{% block body %}
+{% if none %}
+<section class="panel"><p class="sec">Les VMs se gèrent dans la source <a class="acc" href="/source/vms?next=/sensors">VMs</a>, sélectionnable en haut à gauche.</p></section>
+{% else %}
+{{ ui.explain("Chaque VM leurre exécute réellement les commandes des attaquants. Un agent lit le journal du système (auditd sous Linux, Sysmon sous Windows) et envoie au collecteur chaque programme lancé, chaque connexion réseau sortante, chaque connexion d'un attaquant et chaque écriture sensible (fichier ou registre).") }}
+
+{% if new %}
+<section class="panel token-panel rise">
+  <div class="head"><h2>VM « {{ new.name }} » déclarée</h2><span class="meta">jeton affiché une seule fois</span></div>
+  <p class="sec" style="margin: -8px 0 16px; font-size: 13px">Copiez ce jeton maintenant : seul son empreinte est conservée, il ne pourra plus être affiché. En cas de perte, régénérez-le.</p>
+  <div class="snippet"><div class="snip-bar"><span class="mono muted">jeton</span><button class="btn ghost copy" data-copy="{{ new.token }}">Copier</button></div>
+    <pre class="code">{{ new.token }}</pre></div>
+  {% if new.os == 'windows' %}
+  <ol class="steps" style="margin-top: 16px">
+    <li>Sur ce PC, démarrez le collecteur sur le réseau des VMs : <span class="mono">python -m collector serve</span></li>
+    <li>Dans la VM, téléchargez Sysmon (Microsoft Sysinternals) et placez <span class="mono">Sysmon64.exe</span> dans le dossier <span class="mono">agent\windows</span> copié depuis ce projet</li>
+    <li>Dans ce dossier, ouvrez PowerShell en administrateur et lancez :</li>
+  </ol>
+  {% set cmd = "powershell -ExecutionPolicy Bypass -File .\\install_windows.ps1 -Collector " ~ collector_url ~ " -Sensor " ~ new.name ~ " -Token " ~ new.token %}
+  {% else %}
+  <ol class="steps" style="margin-top: 16px">
+    <li>Sur ce PC, démarrez le collecteur : <span class="mono">python -m collector serve</span></li>
+    <li>Copiez le dossier <span class="mono">agent/</span> dans la VM, puis lancez-y :</li>
+  </ol>
+  {% set cmd = "sudo bash install_linux.sh --collector " ~ collector_url ~ " --sensor " ~ new.name ~ " --token " ~ new.token %}
+  {% endif %}
+  <div class="snippet" style="margin-top: 8px"><div class="snip-bar"><span class="mono muted">dans la VM</span><button class="btn ghost copy" data-copy="{{ cmd }}">Copier</button></div>
+    <pre class="code">{{ cmd }}</pre></div>
+  <ol class="steps" start="{{ 4 if new.os == 'windows' else 3 }}" style="margin-top: 12px">
+    <li>Passez la carte réseau de la VM en « Host-only » (sans accès Internet) avant de l'exposer aux attaquants, puis prenez le snapshot propre</li>
+    <li>Le capteur passe en vert ci-dessous dès le premier événement reçu</li>
+  </ol>
+</section>
+{% endif %}
+
+<div class="grid g-2">
+  <section class="panel rise" id="add">
+    <div class="head"><h2>Ajouter une VM à superviser</h2></div>
+    {{ ui.explain("Déclarez la VM leurre : un jeton unique est généré pour qu'elle seule puisse envoyer ses événements au collecteur.") }}
+    {% for e in errors %}<p class="form-err">{{ e }}</p>{% endfor %}
+    <form method="post" action="/sensors/add" class="form" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Nom du capteur<input name="name" required pattern="[a-z0-9][a-z0-9\-]{1,30}" placeholder="vm-linux-01" value="{{ form.get('name', '') }}"><small>Minuscules, chiffres et tirets</small></label>
+      <label>Système
+        <select name="os">
+          <option value="linux" {{ 'selected' if form.get('os', 'linux') == 'linux' }}>Linux (auditd)</option>
+          <option value="windows" {{ 'selected' if form.get('os') == 'windows' }}>Windows (Sysmon)</option>
+        </select></label>
+      <label>Nom de la VM (VMware / VirtualBox)<input name="vm_name" placeholder="hp-win10-01" value="{{ form.get('vm_name', '') }}"><small>Utilisé pour revenir au snapshot</small></label>
+      <label>Adresse IP de la VM<input name="vm_ip" placeholder="192.168.44.137" value="{{ form.get('vm_ip', '') }}"><small>Sur le réseau virtuel (VMnet)</small></label>
+      <label>Snapshot propre<input name="snapshot" placeholder="clean" value="{{ form.get('snapshot', '') }}"></label>
+      <label>Notes<input name="notes" placeholder="Windows 10, RDP ouvert, compte faible" value="{{ form.get('notes', '') }}"></label>
+      <label class="check"><input type="checkbox" name="replace" value="1"> Régénérer le jeton si le capteur existe déjà</label>
+      <div class="form-actions"><button class="btn primary" type="submit">Déclarer la VM</button>
+        <span class="muted mono">collecteur : {{ collector_url }}</span></div>
+    </form>
+  </section>
+
+  <div class="stack">
+    {% for s in sensors %}
+    <section class="panel sensor-card rise" style="--k: {{ loop.index }}">
+      <div class="head">
+        <span class="led {{ 'on' if s.fresh }}"></span>
+        <h2 class="mono">{{ s.name }}</h2>
+        <span class="meta">{{ s.os }}{% if not s.token_hash %} · révoqué{% endif %}</span>
+      </div>
+      <div class="sensor-grid">
+        <dl class="kv mono" style="grid-template-columns: 1fr auto">
+          <dt>État</dt><dd class="{{ 'acc' if s.fresh else 'muted' }}">{{ 'actif' if s.fresh else ('révoqué' if not s.token_hash else 'en attente') }}</dd>
+          <dt>Dernier contact</dt><dd>{{ s.last_seen | ago }}</dd>
+          <dt>Nom de la VM</dt><dd>{{ s.vm_name or '—' }}</dd>
+          <dt>IP de la VM</dt><dd>{{ s.vm_ip or s.last_ip or '—' }}</dd>
+          <dt>Snapshot</dt><dd>{{ s.snapshot or '—' }}</dd>
+        </dl>
+        <dl class="kv mono" style="grid-template-columns: 1fr auto">
+          <dt>Sessions d'attaquants</dt><dd>{{ s.sessions }}</dd>
+          <dt>Processus lancés</dt><dd>{{ s.by_type.get('exec', 0) | num }}</dd>
+          <dt>Connexions sortantes</dt><dd>{{ s.by_type.get('net', 0) | num }}</dd>
+          <dt>Fichiers modifiés</dt><dd>{{ s.by_type.get('file', 0) | num }}</dd>
+          {% if s.os == 'windows' %}<dt>Clés de registre</dt><dd>{{ s.by_type.get('reg', 0) | num }}</dd>{% endif %}
+          <dt>Événements reçus</dt><dd>{{ s.events | num }}</dd>
+        </dl>
+      </div>
+      {% if s.notes %}<p class="muted" style="margin: 12px 0 0; font-size: 13px">{{ s.notes }}</p>{% endif %}
+      {% if s.token_hash %}
+      <form method="post" action="/sensors/{{ s.name }}/revoke" class="sensor-actions" data-confirm="Révoquer {{ s.name }} ? La VM ne pourra plus envoyer d'événements. L'historique est conservé.">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn ghost" type="submit">Révoquer le jeton</button>
+      </form>
+      {% endif %}
+    </section>
+    {% else %}
+    <section class="panel"><p class="empty">Aucune VM déclarée. Utilisez le formulaire pour ajouter la première.</p></section>
+    {% endfor %}
+  </div>
+</div>
+
+{% if not empty %}
+<div class="grid g-2">
+  <section class="panel flush rise" style="--k: 2">
+    <div class="head"><h2>Connexions sortantes</h2><span class="meta">destinations</span></div>
+    <p class="explain" style="padding: 0 20px">Où le malware se connecte une fois lancé : serveur de téléchargement, de commande (C2) ou pool de minage. Ce sont des indicateurs à bloquer.</p>
+    <table>
+      <thead><tr><th>Destination</th><th>Programme</th><th class="r">Fois</th><th>Dernière</th></tr></thead>
+      <tbody>
+      {% for n in net %}
+      <tr><td class="mono nw">{{ n.dst_ip }}:{{ n.dst_port }}</td><td class="mono muted break">{{ n.exes }}</td><td class="r mono">{{ n.n }}</td><td class="mono muted nw">{{ n.last | ago }}</td></tr>
+      {% else %}<tr><td colspan="4" class="empty">Aucune</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="panel flush rise" style="--k: 3">
+    <div class="head"><h2>Fichiers et registre modifiés</h2></div>
+    <p class="explain" style="padding: 0 20px">Écritures dans les emplacements de persistance : clés SSH, cron, services, comptes, /tmp sous Linux ; démarrage automatique (Run), services, tâches planifiées, dossiers temporaires sous Windows.</p>
+    <table class="rows">
+      <thead><tr><th>Fichier</th><th>Par</th><th>Quand</th></tr></thead>
+      <tbody>
+      {% for f in files %}
+      <tr {% if f.sid %}data-href="/session/{{ f.sid }}"{% endif %}><td class="mono break">{{ f.path }}</td><td class="mono muted break">{{ f.exes }}</td><td class="mono muted nw">{{ f.last | ago }}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">Aucun</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<div class="grid g-2">
+  <section class="panel flush rise" style="--k: 4">
+    <div class="head"><h2>Élévations de privilèges</h2><span class="meta">T1068</span></div>
+    <p class="explain" style="padding: 0 20px">Un programme tourne en root alors que l'attaquant s'est connecté avec un compte normal : un exploit a fonctionné.</p>
+    <table class="rows">
+      <thead><tr><th>Quand</th><th>IP</th><th>Commande exécutée en root</th></tr></thead>
+      <tbody>
+      {% for p in privesc %}
+      <tr data-href="/session/{{ p.session_id }}"><td class="mono muted nw">{{ p.ts | day }}</td><td class="mono nw">{{ p.src_ip }}</td><td class="mono break bad">{{ p.evidence }}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">Aucune</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="panel flush rise" style="--k: 5">
+    <div class="head"><h2>Binaires déposés et exécutés</h2></div>
+    <p class="explain" style="padding: 0 20px">Programmes lancés depuis un dossier temporaire ou personnel : presque toujours l'outil de l'attaquant.</p>
+    <table>
+      <thead><tr><th>Exécutable</th><th class="r">Lancements</th><th class="r">Sessions</th></tr></thead>
+      <tbody>
+      {% for b in bins %}
+      <tr><td class="mono acc break">{{ b.exe }}</td><td class="r mono">{{ b.n }}</td><td class="r mono">{{ b.sessions }}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">Aucun</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

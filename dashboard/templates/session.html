@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Session {{ s.id }}{% endblock %}
+{% block h1 %}Session <span class="mono" style="font-size: 16px">{{ s.id }}</span>{% endblock %}
+{% block crumb %}{{ s.service }} · {{ s.start_ts | day }}{% endblock %}
+{% block body %}
+<div class="grid g-21">
+  <section class="rise">
+    <div class="term">
+      <div class="term-bar">
+        <span class="title">{{ user }}@{{ host }} — {{ s.service }} depuis {{ s.src_ip }}</span>
+        <div class="ctl">
+          <span class="mono muted" id="pos" style="margin-right: 8px"></span>
+          <button class="btn ghost" id="prev" title="Commande précédente (←)">{{ ui.icon('left') }}</button>
+          <button class="btn primary" id="play" title="Lecture ou pause (Espace)"></button>
+          <button class="btn ghost" id="next" title="Commande suivante (→)">{{ ui.icon('right') }}</button>
+          <button class="btn ghost mono" id="speed" title="Vitesse (+ / −)"></button>
+          <button class="btn ghost" id="all" title="Tout afficher">Tout</button>
+        </div>
+      </div>
+      <div class="progress"><i id="progress"></i></div>
+      <div class="screen" id="screen" aria-live="polite"></div>
+    </div>
+    <script type="application/json" id="replay-data">{{ {"cmds": cmds, "user": user, "host": host,
+      "banner": "Rejeu de " ~ (cmds | length) ~ " commande(s) · horodatage UTC · les étiquettes vertes sont les techniques ATT&CK détectées"} | tojson }}</script>
+    {% if vm %}
+    {% set probe = 'Sysmon' if (s.client_version or '').startswith('sysmon') else 'auditd' %}
+    {{ ui.explain("Le rejeu retape les commandes à leur rythme réel (accéléré). Cette session a eu lieu dans une VM leurre : les commandes ont réellement été exécutées et observées par " ~ probe ~ ".") }}
+    <section class="panel" style="margin-top: 16px">
+      <div class="head"><h2>Arbre des processus</h2><span class="meta">{{ vm.tree | length }} processus · {{ probe }}</span></div>
+      {{ ui.explain("Qui a lancé quoi. Un script téléchargé qui lance à son tour d'autres programmes apparaît en retrait sous son parent. En rouge : exécuté en " ~ ('SYSTEM' if probe == 'Sysmon' else 'root') ~ " depuis un compte non privilégié.") }}
+      <div class="ptree">
+        {% for p in vm.tree %}
+        <div class="pnode" style="--d: {{ p.depth }}">
+          <span class="mono muted">{{ p.ts[11:19] }}</span>
+          <span class="mono muted">{{ p.pid }}</span>
+          <span class="mono {{ 'bad' if p.elevated else '' }}">{{ p.detail }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    <div class="grid g-2" style="margin-top: 16px">
+      <section class="panel">
+        <div class="head"><h2>Connexions réseau</h2></div>
+        <div class="rank">{% for n in vm.net %}<div class="it"><span class="k">{{ n.exe }} → <span class="acc">{{ n.dst_ip }}:{{ n.dst_port }}</span></span><span class="n">{{ n.ts[11:19] }}</span></div>{% else %}<p class="empty">Aucune</p>{% endfor %}</div>
+      </section>
+      <section class="panel">
+        <div class="head"><h2>Fichiers et registre modifiés</h2></div>
+        <div class="rank">{% for f in vm.files %}<div class="it"><span class="k">{{ f.detail }}</span><span class="n">{{ f.ts[11:19] }}</span></div>{% else %}<p class="empty">Aucun</p>{% endfor %}</div>
+      </section>
+    </div>
+    {% else %}
+    {{ ui.explain("Le rejeu retape les commandes à leur rythme réel (accéléré). Rien n'a été exécuté : le honeypot simulait les réponses. Cliquez une étiquette pour comprendre la technique.") }}
+    {% endif %}
+  </section>
+
+  <div class="stack">
+    {% if ai %}
+    <section class="panel rise {{ 'ai-hit' if ai.anomaly }}" style="--k: 1">
+      <div class="head"><h2>Analyse IA</h2><span class="meta">{{ ui.score(ai.score) }}</span></div>
+      <p class="sec" style="margin: -8px 0 12px; font-size: 13px">
+        {% if ai.anomaly %}Comportement <span class="acc">inhabituel</span> par rapport aux autres attaques observées.{% else %}Comportement habituel pour ce honeypot.{% endif %}
+        {% if ai.campaign %} Campagne <a class="mono acc" href="/ai">{{ ai.campaign }}</a>.{% else %} Ne ressemble à aucune campagne connue.{% endif %}
+      </p>
+      {% for r in ai.reasons %}<div class="why"><span>{{ r.text }}</span> <span class="muted">· habituel {{ r.typical }}</span></div>{% endfor %}
+    </section>
+    {% endif %}
+    <section class="panel rise" style="--k: 1">
+      <div class="head"><h2>Connexion</h2></div>
+      <dl class="kv">
+        <dt>IP source</dt><dd class="mono"><a class="acc" href="/attacker/{{ s.src_ip }}">{{ s.src_ip }}</a> <span class="muted">port {{ s.src_port }}</span></dd>
+        <dt>Service</dt><dd class="svc">{{ s.service }}</dd>
+        <dt>Compte</dt><dd class="mono">{% if s.authenticated %}<span class="bad">{{ s.username }}</span>{% else %}<span class="muted">non authentifié</span>{% endif %}</dd>
+        <dt>Client</dt><dd class="mono">{{ s.client_version or '—' }}</dd>
+        <dt>Début</dt><dd class="mono">{{ s.start_ts }}</dd>
+        <dt>Durée</dt><dd class="mono">{{ (s.start_ts, s.end_ts) | dur }}</dd>
+      </dl>
+    </section>
+    <section class="panel rise" style="--k: 2">
+      <div class="head"><h2>Authentification</h2></div>
+      <div class="rank">
+        {% for a in auths %}
+        <div class="it"><span class="k">{{ a.username }} / {{ a.password }}</span><span class="n {{ 'bad' if a.success }}">{{ 'accepté' if a.success else 'refusé' }}</span></div>
+        {% else %}<p class="empty">Aucune</p>{% endfor %}
+      </div>
+    </section>
+    <section class="panel rise" style="--k: 3">
+      <div class="head"><h2>Techniques</h2></div>
+      {% for id, name in techs %}<a class="tag acc" data-tech="{{ id }}" href="#" title="{{ name }}">{{ id }}</a>{% else %}<p class="empty">Aucune</p>{% endfor %}
+    </section>
+    {% if files %}
+    <section class="panel rise" style="--k: 4">
+      <div class="head"><h2>Fichiers capturés</h2></div>
+      <div class="rank">
+        {% for f in files %}<a class="it" href="/file/{{ f.sha256 }}"><span class="k">{{ f.filetype }} · {{ f.source }}</span><span class="n">{{ f.method }}</span></a>{% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

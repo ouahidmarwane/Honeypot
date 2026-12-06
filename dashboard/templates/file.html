@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ sha[:12] }}{% endblock %}
+{% block h1 %}{{ fam }}{% endblock %}
+{% block crumb %}{{ sha[:16] }}…{% endblock %}
+{% block body %}
+<div class="grid g-21">
+  <section class="panel rise">
+    <div class="head"><h2>Identité</h2>
+      <a class="meta" href="https://www.virustotal.com/gui/file/{{ sha }}" target="_blank" rel="noreferrer noopener">VirusTotal {{ ui.icon('external') }}</a></div>
+    <dl class="kv">
+      <dt>SHA-256</dt><dd class="mono break">{{ sha }}</dd>
+      <dt>Type</dt><dd>{{ f.filetype }}</dd>
+      {% if elf %}<dt>Format ELF</dt><dd>{{ elf.class }}, {{ elf.endian }}</dd>{% endif %}
+      <dt>Taille</dt><dd class="mono">{{ size | num }} octets</dd>
+      <dt>Première capture</dt><dd class="mono">{{ rows[0].ts | day }}</dd>
+      <dt>Captures</dt><dd class="mono">{{ rows | length }} fois, {{ rows | map(attribute='src_ip') | unique | list | length }} IP</dd>
+    </dl>
+    {{ ui.explain("Analyse statique uniquement : on lit le fichier sans jamais l'exécuter. Le type et l'architecture indiquent la cible (ARM et MIPS pour l'IoT, x86-64 pour les serveurs).") }}
+  </section>
+  <section class="panel rise" style="--k: 1">
+    <div class="head"><h2>Indicateurs extraits</h2></div>
+    {{ ui.explain("URLs et adresses trouvées dans le fichier : serveurs de distribution ou de commande à bloquer.") }}
+    <div class="rank">
+      {% for i in iocs %}<div class="it"><span class="k acc">{{ i }}</span></div>{% else %}<p class="empty">Aucun indicateur réseau</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+{% if is_text %}
+<section class="panel rise" style="--k: 2">
+  <div class="head"><h2>Contenu</h2><span class="meta">texte, 4 000 premiers caractères</span></div>
+  {{ ui.explain("Script de l'attaquant tel que capturé. Il montre souvent les étapes suivantes : quels binaires télécharger et comment les lancer.") }}
+  <pre class="code">{{ text }}</pre>
+</section>
+{% else %}
+<div class="grid g-2">
+  <section class="panel rise" style="--k: 2">
+    <div class="head"><h2>Hexdump</h2><span class="meta">512 premiers octets</span></div>
+    {{ ui.explain("Les 4 premiers octets 7f 45 4c 46 (« .ELF ») signent un exécutable Linux.") }}
+    <div class="hex">{% for r in hexdump %}<div class="row"><span class="o">{{ r.off }}</span><span class="h">{{ r.hex }}</span><span class="a">{{ r.asc }}</span></div>{% endfor %}</div>
+  </section>
+  <section class="panel rise" style="--k: 3">
+    <div class="head"><h2>Chaînes lisibles</h2><span class="meta">{{ strings | length }}</span></div>
+    {{ ui.explain("Texte trouvé dans le binaire : chemins, commandes, noms de famille ou requêtes d'attaque. C'est souvent ce qui permet d'identifier le malware.") }}
+    <pre class="code">{{ strings | join('\n') }}</pre>
+  </section>
+</div>
+{% endif %}
+
+<section class="panel flush rise" style="--k: 4">
+  <div class="head"><h2>Historique des captures</h2></div>
+  <table class="rows">
+    <thead><tr><th>Date</th><th>IP</th><th>Service</th><th>Méthode</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr data-href="{{ '/session/' ~ r.session_id if r.session_id else '/attacker/' ~ r.src_ip }}">
+      <td class="mono">{{ r.ts | day }}</td><td class="mono">{{ r.src_ip }}</td><td class="svc">{{ r.service }}</td>
+      <td class="svc">{{ r.method }}</td><td class="mono break muted">{{ r.source }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

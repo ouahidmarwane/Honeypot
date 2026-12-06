@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ SRC_LABEL }}{% endblock %}
+{% block h1 %}{{ SRC_LABEL }}{% endblock %}
+{% block body %}
+<section class="panel rise">
+  <div class="head"><h2>Aucune donnée dans cette source</h2></div>
+  {% if SRC == 'vms' %}
+  <p class="sec">Aucune VM leurre n'a encore envoyé d'événement. Déclarez un capteur, installez l'agent dans la VM, puis démarrez le collecteur :</p>
+  <pre class="code">python -m collector add-sensor vm-linux-01 --os linux
+python -m collector serve
+sudo bash install_linux.sh --collector https://IP_DU_COLLECTEUR:8443 --sensor vm-linux-01 --token JETON</pre>
+  {% elif SRC == 'demo' %}
+  <p class="sec">Générez la base de démonstration (données fictives, isolées des vraies données) :</p>
+  <pre class="code">python scripts/seed_demo.py
+python -m analyzer --once   # avec HP_DATA_DIR=./data-demo</pre>
+  {% else %}
+  <p class="sec">Le honeypot n'a encore rien capté. Démarrez-le avec <span class="mono">python -m honeypot.main</span> ou <span class="mono">docker compose up -d</span>.</p>
+  {% endif %}
+  <p class="muted" style="margin-top: 16px">Chaque source est stockée dans son propre dossier : les données ne sont jamais mélangées. Changez de source en haut à gauche.</p>
+</section>
+{% endblock %}

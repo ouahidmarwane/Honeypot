@@ -1,0 +1,73 @@
+<!--
+  Configuration Sysmon de la VM leurre Windows.
+  Principe : tout ce que fait l'attaquant est journalisé ; le bruit de Windows lui-même est retiré.
+  Événements utilisés par l'agent : 1 (processus), 3 (réseau), 11 (fichier créé), 13 (registre).
+-->
+<Sysmon schemaversion="4.50">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <CheckRevocation>false</CheckRevocation>
+  <EventFiltering>
+
+    <!-- 1 : tous les processus, sauf le bruit de mise à jour et d'indexation -->
+    <RuleGroup name="" groupRelation="or">
+      <ProcessCreate onmatch="exclude">
+        <Image condition="end with">\MsMpEng.exe</Image>
+        <Image condition="end with">\MpCmdRun.exe</Image>
+        <Image condition="end with">\SearchProtocolHost.exe</Image>
+        <Image condition="end with">\SearchFilterHost.exe</Image>
+        <Image condition="end with">\backgroundTaskHost.exe</Image>
+        <Image condition="end with">\RuntimeBroker.exe</Image>
+        <Image condition="end with">\TiWorker.exe</Image>
+        <Image condition="end with">\wuauclt.exe</Image>
+        <Image condition="begin with">C:\Program Files (x86)\Microsoft\EdgeUpdate\</Image>
+        <Image condition="begin with">C:\Program Files\WindowsApps\</Image>
+        <ParentImage condition="end with">\MsMpEng.exe</ParentImage>
+      </ProcessCreate>
+    </RuleGroup>
+
+    <!-- 3 : connexions sortantes, sauf services Microsoft connus -->
+    <RuleGroup name="" groupRelation="or">
+      <NetworkConnect onmatch="exclude">
+        <Image condition="end with">\MsMpEng.exe</Image>
+        <Image condition="end with">\SearchApp.exe</Image>
+        <Image condition="end with">\OneDrive.exe</Image>
+        <Image condition="end with">\msedge.exe</Image>
+        <Image condition="begin with">C:\Program Files (x86)\Microsoft\EdgeUpdate\</Image>
+        <Image condition="begin with">C:\Program Files\WindowsApps\</Image>
+        <Initiated condition="is">false</Initiated>
+      </NetworkConnect>
+    </RuleGroup>
+
+    <!-- 11 : fichiers créés aux emplacements de dépôt et de persistance -->
+    <RuleGroup name="" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Users\Public\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Temp\</TargetFilename>
+        <TargetFilename condition="contains">\AppData\Local\Temp\</TargetFilename>
+        <TargetFilename condition="contains">\Downloads\</TargetFilename>
+        <TargetFilename condition="end with">\drivers\etc\hosts</TargetFilename>
+        <TargetFilename condition="end with">.exe</TargetFilename>
+        <TargetFilename condition="end with">.dll</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+        <TargetFilename condition="end with">.scr</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+
+    <!-- 13 : clés de registre de persistance et de désactivation de l'antivirus -->
+    <RuleGroup name="" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\CurrentControlSet\Services\</TargetObject>
+        <TargetObject condition="contains">\Winlogon\</TargetObject>
+        <TargetObject condition="contains">\Image File Execution Options\</TargetObject>
+        <TargetObject condition="contains">\Windows Defender\</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+
+  </EventFiltering>
+</Sysmon>

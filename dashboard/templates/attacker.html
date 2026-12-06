@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ a.ip }}{% endblock %}
+{% block h1 %}<span class="mono" style="font-size: 20px">{{ a.ip }}</span>{% endblock %}
+{% block crumb %}{{ a.profile }}{% endblock %}
+{% block body %}
+<div class="grid g-stats">
+  <div class="panel stat rise"><div class="label">Menace</div><div class="fig {{ 'bad' if a.score >= 60 }}" data-count="{{ a.score }}">{{ a.score }}</div><div class="delta">sur 100</div></div>
+  <div class="panel stat rise" style="--k:1"><div class="label">Tentatives d'accès</div><div class="fig" data-count="{{ a.auths }}">{{ a.auths }}</div><div class="delta"><b class="{{ 'bad' if a.ok }}">{{ a.ok }}</b> acceptées</div></div>
+  <div class="panel stat rise" style="--k:2"><div class="label">Sessions</div><div class="fig" data-count="{{ a.sessions }}">{{ a.sessions }}</div><div class="delta">{{ a.services | join(' · ') }}</div></div>
+  <div class="panel stat rise" style="--k:3"><div class="label">Commandes</div><div class="fig" data-count="{{ a.cmds }}">{{ a.cmds }}</div><div class="delta">{{ cmds | length }} distinctes</div></div>
+  <div class="panel stat rise" style="--k:4"><div class="label">Fichiers</div><div class="fig" data-count="{{ a.files }}">{{ a.files }}</div><div class="delta">hash uniques</div></div>
+  <div class="panel stat rise" style="--k:5"><div class="label">Requêtes HTTP</div><div class="fig" data-count="{{ a.http }}">{{ a.http }}</div><div class="delta">{{ a.techniques | length }} techniques</div></div>
+</div>
+
+<div class="grid g-21">
+  <section class="panel rise" style="--k: 2">
+    <div class="head"><h2>Activité par jour</h2><span class="meta">{{ a.first | day }} → {{ a.last | day }}</span></div>
+    {{ ui.explain("Volume d'événements de cette IP (accès, commandes, requêtes) chaque jour. Une activité régulière signale un bot automatisé, une seule rafale un scan ponctuel.") }}
+    {% set dmax = days | map(attribute='n') | max if days else 0 %}
+    <div class="hist">
+      {% for d in days %}<div class="{{ 'lead' if d.n and d.n == dmax }}" style="--h: {{ d.n | pct(dmax) }}%; --k: {{ loop.index0 }}" data-l="{{ d.d }} · {{ d.n }}"></div>{% endfor %}
+    </div>
+    <div class="hist-x">{% for d in days %}<span>{{ d.d[8:10] }}</span>{% endfor %}</div>
+  </section>
+  <section class="panel rise" style="--k: 3">
+    <div class="head"><h2>Techniques utilisées</h2></div>
+    {{ ui.explain("Ce que cette IP a fait, traduit en techniques MITRE ATT&CK. Cliquez pour les preuves.") }}
+    <div class="rank">
+      {% set tmax = techs[0].n if techs else 0 %}
+      {% for t in techs %}
+      <a class="it {{ 'lead' if loop.first }}" href="#" data-tech="{{ t.id }}"><span class="k"><span class="acc">{{ t.id }}</span> <span class="sec" style="font-family: var(--sans)">{{ t.name }}</span></span><span class="n">{{ t.n }}</span>
+        <span class="bar"><i style="--w: {{ t.n | pct(tmax) }}%"></i></span></a>
+      {% else %}<p class="empty">Aucune</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+{% if cmds %}
+<section class="panel rise" style="--k: 4">
+  <div class="head"><h2>Commandes, dans l'ordre d'apparition</h2><span class="meta">{{ cmds | length }} distinctes</span></div>
+  {{ ui.explain("Le scénario de l'attaquant. On reconnaît généralement : reconnaissance du système, téléchargement d'un outil, exécution, puis persistance et effacement des traces.") }}
+  <pre class="code">{% for c in cmds %}<span class="acc">$</span> {{ c.command }}{% if c.n > 1 %}  <span class="muted">×{{ c.n }}</span>{% endif %}
+{% endfor %}</pre>
+</section>
+{% endif %}
+
+<div class="grid g-2">
+  <section class="panel flush rise" style="--k: 5">
+    <div class="head"><h2>Identifiants essayés</h2></div>
+    <table>
+      <thead><tr><th>Service</th><th>Utilisateur</th><th>Mot de passe ou clé</th><th class="r">Fois</th><th>Résultat</th></tr></thead>
+      <tbody>
+      {% for c in creds %}
+      <tr><td class="svc">{{ c.service }}</td><td class="mono">{{ c.username }}</td><td class="mono break">{{ c.password }}</td>
+        <td class="r mono">{{ c.n }}</td><td>{% if c.ok %}<span class="bad">accepté</span>{% else %}<span class="muted">refusé</span>{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="empty">Aucun</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="panel flush rise" style="--k: 6">
+    <div class="head"><h2>Sessions</h2></div>
+    <table class="rows">
+      <thead><tr><th>Début</th><th>Service</th><th>Client</th><th class="r">Cmd</th></tr></thead>
+      <tbody>
+      {% for s in sessions %}
+      <tr data-href="/session/{{ s.id }}"><td class="mono">{{ s.start_ts | day }}</td><td class="svc">{{ s.service }}</td>
+        <td class="mono muted">{{ s.client_version or '—' }}</td><td class="r mono">{{ s.ncmd }}</td></tr>
+      {% else %}<tr><td colspan="4" class="empty">Aucune</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+{% if files %}
+<section class="panel flush rise" style="--k: 7">
+  <div class="head"><h2>Fichiers déposés</h2></div>
+  <table class="rows">
+    <thead><tr><th>SHA-256</th><th>Type</th><th>Source</th><th>Méthode</th><th class="r">Taille</th></tr></thead>
+    <tbody>
+    {% for f in files %}
+    <tr data-href="/file/{{ f.sha256 }}"><td class="mono">{{ f.sha256[:20] }}…</td><td>{{ f.filetype }}</td><td class="mono break">{{ f.source }}</td><td class="svc">{{ f.method }}</td><td class="r mono">{{ f.size | num }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if http %}
+<section class="panel flush rise" style="--k: 8">
+  <div class="head"><h2>Requêtes HTTP</h2></div>
+  <table>
+    <thead><tr><th>Heure</th><th>Requête</th><th>Techniques</th></tr></thead>
+    <tbody>
+    {% for r in http %}
+    <tr><td class="mono muted">{{ r.ts | day }}</td><td class="mono break">{{ r.method }} {{ r.path }}{% if r.query %}?{{ r.query }}{% endif %}</td><td>{{ ui.techtags(r.techniques) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

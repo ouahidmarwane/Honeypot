@@ -1,0 +1,12 @@
+data/
+data-dev/
+data-demo/
+data-vms/
+certs/
+geoip/
+dashboard/static/vendor/*.part
+.env
+.env.local
+__pycache__/
+*.pyc
+.pytest_cache/

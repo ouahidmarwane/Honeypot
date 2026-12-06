@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Recommandations{% endblock %}
+{% block h1 %}Recommandations{% endblock %}
+{% block crumb %}{% if meta %}{{ all_count }} actions · mises à jour {{ meta.run_at | ago }}{% endif %}{% endblock %}
+{% block body %}
+{% if not meta %}
+<section class="panel">
+  <div class="head"><h2>Aucune recommandation pour l'instant</h2></div>
+  <p class="sec">Les recommandations sont produites par l'analyseur. Lancez-le une première fois :</p>
+  <pre class="code">python -m analyzer --once</pre>
+</section>
+{% else %}
+<div class="filters">
+  <nav class="seg">
+    <a href="/recommendations" class="{{ 'on' if not cat }}">Toutes</a>
+    {% for c, n in cats.most_common() %}<a href="?cat={{ c | urlencode }}" class="{{ 'on' if cat == c }}">{{ c }} <span class="muted mono">{{ n }}</span></a>{% endfor %}
+  </nav>
+  <span class="muted mono" style="margin-left: auto">
+    {% for p in ['Critique', 'Haute', 'Moyenne'] if by_prio[p] %}{{ by_prio[p] }} {{ p | lower }}{{ ' · ' if not loop.last }}{% endfor %}
+  </span>
+</div>
+{{ ui.explain("Chaque action est déduite de ce que les attaquants ont réellement fait sur le honeypot. « Règles » : issue des détections ATT&CK. « IA » : issue de la détection de comportements nouveaux. La configuration proposée est un point de départ à adapter à votre infrastructure.") }}
+
+<div class="recs">
+  {% for r in recs %}
+  <article class="panel rec p{{ r.priority }} rise" style="--k: {{ [loop.index0, 6] | min }}" id="{{ r.id }}">
+    <header class="rec-h">
+      <span class="prio">{{ r.priority_label }}</span>
+      <span class="tag">{{ r.category }}</span>
+      <span class="tag {{ 'acc' if r.source == 'IA' }}">{{ r.source }}</span>
+      {% if r.mitigation %}<a class="meta" href="https://attack.mitre.org/mitigations/{{ r.mitigation.id }}/" target="_blank" rel="noreferrer noopener">{{ r.mitigation.id }} {{ r.mitigation.name }}</a>{% endif %}
+    </header>
+    <h2>{{ r.title }}</h2>
+    <p class="sec why">{{ r.why }}</p>
+    <div class="rec-b">
+      <ol class="steps">{% for a in r.actions %}<li>{{ a }}</li>{% endfor %}</ol>
+      {% if r.snippet %}
+      <div class="snippet">
+        <div class="snip-bar"><span class="mono muted">{{ r.lang }}</span><button class="btn ghost copy" data-copy="{{ r.snippet }}">Copier</button></div>
+        <pre class="code">{{ r.snippet }}</pre>
+      </div>
+      {% endif %}
+    </div>
+    {% if r.techniques or r.links %}
+    <footer class="rec-f">
+      {% for t in r.techniques %}<a class="tag acc" data-tech="{{ t }}" href="#">{{ t }}</a>{% endfor %}
+      <span class="spacer"></span>
+      {% for l in r.links %}<a class="btn ghost" href="{{ l.href }}">{{ l.label }}</a>{% endfor %}
+    </footer>
+    {% endif %}
+  </article>
+  {% else %}<p class="empty">Aucune recommandation dans cette catégorie</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

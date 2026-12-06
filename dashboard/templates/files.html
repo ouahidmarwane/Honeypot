@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Malwares{% endblock %}
+{% block h1 %}Malwares capturés{% endblock %}
+{% block crumb %}{{ rows | length }} hash uniques · quarantaine{% endblock %}
+{% block body %}
+<div class="grid g-12">
+  <section class="panel rise">
+    <div class="head"><h2>Familles</h2><span class="meta">captures</span></div>
+    {{ ui.explain("Classement automatique d'après le type de fichier et sa source. Les binaires ELF de botnets existent pour plusieurs processeurs (ARM, MIPS, x86) afin d'infecter routeurs, caméras et serveurs.") }}
+    {% set fmax = families[0][1] if families else 0 %}
+    <div class="rank">
+      {% for label, n in families %}
+      <div class="it {{ 'lead' if loop.first }}"><span class="k" style="font-family: var(--sans); font-size: 13px">{{ label }}</span><span class="n">{{ n }}</span>
+        <span class="bar"><i style="--w: {{ n | pct(fmax) }}%"></i></span></div>
+      {% else %}<p class="empty">Aucun fichier capturé</p>{% endfor %}
+    </div>
+    <p class="explain" style="margin: 24px 0 0">Les fichiers sont stockés sous leur SHA-256, en lecture seule, et ne sont jamais exécutés. Le lien VirusTotal recherche uniquement le hash, sans envoyer le fichier.</p>
+  </section>
+
+  <section class="panel flush rise" style="--k: 1">
+    <div class="head"><h2>Échantillons</h2><span class="meta"><span class="kbd">↵</span> analyser</span></div>
+    <table class="rows">
+      <thead><tr><th>SHA-256</th><th>Famille</th><th>Type</th><th>Source</th><th class="r">IP</th><th class="r">Vu</th><th>Dernière fois</th></tr></thead>
+      <tbody>
+      {% for f in rows %}
+      <tr data-href="/file/{{ f.sha256 }}">
+        <td class="mono nw">{{ f.sha256[:12] }}…</td>
+        <td class="nw">{{ fam(f) }}</td>
+        <td class="mono sec nw">{{ f.filetype }}</td>
+        <td class="mono muted"><span class="trunc" title="{{ f.sources }}">{{ (f.sources or '').split(',')[0] }}</span></td>
+        <td class="r mono">{{ f.ips }}</td>
+        <td class="r mono">{{ f.n }}×</td>
+        <td class="mono muted nw">{{ f.last_seen | ago }}</td>
+      </tr>
+      {% else %}<tr><td colspan="7" class="empty">Aucun fichier capturé pour l'instant</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

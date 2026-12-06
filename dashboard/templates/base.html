@@ -1,0 +1,121 @@
+{% import "_ui.html" as ui with context %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Situation{% endblock %} · Honeypot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+{%- set rq = '?r=' ~ request.args.get('r') if request.args.get('r') else '' %}
+<body {% block ranged %}{% endblock %} {% if sensor.demo_running %}data-demo-live{% endif %}>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="acc">{{ ui.icon('hex') }}</span><b>Honeypot</b></div>
+    <nav class="src-switch" aria-label="Source des données">
+      {%- for s in SOURCES %}
+      <a href="/source/{{ s.key }}?next={{ request.full_path | urlencode }}" class="{{ 'on' if s.key == SRC }} {{ 'demo' if s.key == 'demo' }} {{ 'off' if not s.ready }}"
+         title="{{ s.help }}{{ ' (aucune donnée pour l\'instant)' if not s.ready }}">{{ s.label }}</a>
+      {%- endfor %}
+    </nav>
+    <div class="sensor">
+      <div class="row"><span id="led" class="led {{ 'on' if sensor.fresh }}"></span><span>{{ 'Capteur actif' if sensor.fresh else 'Capteur en veille' }}</span></div>
+      <small id="sensor-last">dernier événement {{ sensor.last | ago }}</small>
+      {% if SRC == 'demo' %}
+      <form method="post" action="/demo/sensor" class="sensor-toggle" title="Capteur simulé : génère de nouvelles attaques fictives en continu">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        {% if sensor.demo_running %}
+        <button class="btn" type="submit" name="action" value="stop">{{ ui.icon('x') }}Mettre en veille</button>
+        {% else %}
+        <button class="btn primary" type="submit" name="action" value="start">{{ ui.icon('activity') }}Démarrer le capteur</button>
+        {% endif %}
+      </form>
+      {% endif %}
+    </div>
+
+    {%- set p = request.path %}
+    <div class="nav-label">Analyse</div>
+    <nav class="nav">
+      <a href="/{{ rq }}" class="{{ 'on' if p == '/' }}">{{ ui.icon('activity') }}Situation<span class="kbd">O</span></a>
+      <a href="/map{{ rq }}" class="{{ 'on' if p == '/map' }}">{{ ui.icon('globe') }}Carte mondiale<span class="kbd">C</span></a>
+      <a href="/attackers{{ rq }}" class="{{ 'on' if p.startswith('/attacker') }}">{{ ui.icon('crosshair') }}Attaquants<span class="kbd">A</span></a>
+      <a href="/credentials{{ rq }}" class="{{ 'on' if p == '/credentials' }}">{{ ui.icon('key') }}Identifiants<span class="kbd">I</span></a>
+      <a href="/sessions{{ rq }}" class="{{ 'on' if p.startswith('/session') }}">{{ ui.icon('terminal') }}Sessions<span class="kbd">S</span></a>
+    </nav>
+    <div class="nav-label">Collecte</div>
+    <nav class="nav">
+      <a href="/files" class="{{ 'on' if p.startswith('/file') }}">{{ ui.icon('bug') }}Malwares<span class="kbd">F</span></a>
+      <a href="/http{{ rq }}" class="{{ 'on' if p == '/http' }}">{{ ui.icon('globe') }}Attaques web<span class="kbd">W</span></a>
+      {% if SRC == 'vms' %}<a href="/sensors" class="{{ 'on' if p == '/sensors' }}">{{ ui.icon('server') }}Capteurs VM<span class="kbd">V</span></a>{% endif %}
+      <a href="/mitre{{ rq }}" class="{{ 'on' if p == '/mitre' }}">{{ ui.icon('grid') }}MITRE ATT&amp;CK<span class="kbd">M</span></a>
+    </nav>
+    <div class="nav-label">Intelligence</div>
+    <nav class="nav">
+      <a href="/ai" class="{{ 'on' if p == '/ai' }}">{{ ui.icon('radar') }}Détection IA<span class="kbd">N</span></a>
+      <a href="/recommendations" class="{{ 'on' if p == '/recommendations' }}">{{ ui.icon('shield') }}Recommandations<span class="kbd">R</span></a>
+    </nav>
+
+    <div class="side-foot">
+      <a href="/export/attack-layer.json">{{ ui.icon('download') }}Couche ATT&amp;CK Navigator</a>
+      <a href="/export/iocs.csv">{{ ui.icon('download') }}Indicateurs (CSV)</a>
+      <button type="button" data-help>{{ ui.icon('keyboard') }}Raccourcis<span class="kbd" style="margin-left:auto">?</span></button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      {% if SRC == 'demo' %}<span class="demo-flag" title="Données générées par scripts/seed_demo.py, isolées des vraies données">Données fictives</span>{% elif SRC == 'vms' %}<span class="src-flag">VMs</span>{% endif %}
+      <h1>{% block h1 %}{% endblock %}</h1>
+      <span class="crumb mono">{% block crumb %}{% endblock %}</span>
+      <span class="spacer"></span>
+      {% block toolbar %}{% endblock %}
+      <form class="search" action="/search" role="search">
+        {{ ui.icon('search') }}
+        <input id="q" name="q" placeholder="Rechercher" value="{{ request.args.get('q', '') if request.path == '/search' else '' }}" autocomplete="off" aria-label="Rechercher une IP, un hash, une commande">
+        <span class="kbd">/</span>
+      </form>
+    </header>
+    {% block body %}{% endblock %}
+  </main>
+</div>
+
+<div id="veil" class="veil"></div>
+<aside id="drawer" class="drawer" aria-label="Détail de la technique">
+  <div class="dh"><h3 id="drawer-title"></h3><button class="btn ghost" data-close style="margin-left:auto" aria-label="Fermer">{{ ui.icon('x') }}</button></div>
+  <div id="drawer-body" class="db"></div>
+</aside>
+<div id="help" class="help" role="dialog" aria-label="Raccourcis clavier">
+  <h3>Raccourcis clavier</h3>
+  <div class="cols">
+    <h4>Navigation</h4>
+    <div class="k"><span>Situation</span><span><i class="kbd">G</i><i class="kbd">O</i></span></div>
+    <div class="k"><span>Carte mondiale</span><span><i class="kbd">G</i><i class="kbd">C</i></span></div>
+    <div class="k"><span>Attaquants</span><span><i class="kbd">G</i><i class="kbd">A</i></span></div>
+    <div class="k"><span>Identifiants</span><span><i class="kbd">G</i><i class="kbd">I</i></span></div>
+    <div class="k"><span>Sessions</span><span><i class="kbd">G</i><i class="kbd">S</i></span></div>
+    <div class="k"><span>Malwares</span><span><i class="kbd">G</i><i class="kbd">F</i></span></div>
+    <div class="k"><span>Attaques web</span><span><i class="kbd">G</i><i class="kbd">W</i></span></div>
+    <div class="k"><span>MITRE ATT&amp;CK</span><span><i class="kbd">G</i><i class="kbd">M</i></span></div>
+    <div class="k"><span>Détection IA</span><span><i class="kbd">G</i><i class="kbd">N</i></span></div>
+    <div class="k"><span>Recommandations</span><span><i class="kbd">G</i><i class="kbd">R</i></span></div>
+    <div class="k"><span>Capteurs VM</span><span><i class="kbd">G</i><i class="kbd">V</i></span></div>
+    <div class="k"><span>Rechercher</span><span><i class="kbd">/</i></span></div>
+    <h4>Données</h4>
+    <div class="k"><span>Période 24 h à tout</span><span><i class="kbd">1</i><i class="kbd">4</i></span></div>
+    <div class="k"><span>Explications</span><span><i class="kbd">E</i></span></div>
+    <div class="k"><span>Ligne suivante, précédente</span><span><i class="kbd">J</i><i class="kbd">K</i></span></div>
+    <div class="k"><span>Ouvrir la ligne</span><span><i class="kbd">↵</i></span></div>
+    <h4>Rejeu de session</h4>
+    <div class="k"><span>Lecture, pause</span><span><i class="kbd">Espace</i></span></div>
+    <div class="k"><span>Commande précédente, suivante</span><span><i class="kbd">←</i><i class="kbd">→</i></span></div>
+    <div class="k"><span>Vitesse</span><span><i class="kbd">+</i><i class="kbd">−</i></span></div>
+    <div class="k"><span>Recommencer</span><span><i class="kbd">R</i></span></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status"></div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

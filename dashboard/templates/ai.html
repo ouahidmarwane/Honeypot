@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Détection IA{% endblock %}
+{% block h1 %}Détection IA{% endblock %}
+{% block crumb %}{% if meta %}analyse {{ meta.run_at | ago }} · {{ meta.duration_s }} s{% endif %}{% endblock %}
+{% block body %}
+{% if not meta %}
+<section class="panel">
+  <div class="head"><h2>L'analyseur n'a pas encore tourné</h2></div>
+  <p class="sec">Lancez une première analyse, puis rechargez la page. En production, le conteneur <span class="mono">analyzer</span> la relance toutes les heures.</p>
+  <pre class="code">python -m analyzer --once</pre>
+</section>
+{% else %}
+<div class="grid g-stats">
+  <div class="panel stat rise"><div class="label">Sessions analysées</div><div class="fig" data-count="{{ meta.sessions }}">{{ meta.sessions }}</div><div class="delta">intrusions avec commandes</div></div>
+  <div class="panel stat rise" style="--k:1"><div class="label">Comportements anormaux</div><div class="fig acc" data-count="{{ meta.anomalies }}">{{ meta.anomalies }}</div><div class="delta">{{ (100 * meta.contamination) | round(0) | int }} % les plus inhabituels</div></div>
+  <div class="panel stat rise" style="--k:2"><div class="label">Campagnes identifiées</div><div class="fig" data-count="{{ meta.campaigns }}">{{ meta.campaigns }}</div><div class="delta"><b class="{{ 'acc' if meta.new_campaigns }}">{{ meta.new_campaigns }}</b> nouvelles en {{ meta.new_days }} jours</div></div>
+  <div class="panel stat rise" style="--k:3"><div class="label">Requêtes web inédites</div><div class="fig" data-count="{{ meta.http_unknown }}">{{ meta.http_unknown }}</div><div class="delta">non reconnues par les règles</div></div>
+  <div class="panel stat rise" style="--k:4"><div class="label">Commandes inédites</div><div class="fig" data-count="{{ meta.novel_commands }}">{{ meta.novel_commands }}</div><div class="delta">apparues en {{ meta.new_days }} jours</div></div>
+  <div class="panel stat rise" style="--k:5"><div class="label">Règles proposées</div><div class="fig" data-count="{{ meta.rules }}">{{ meta.rules }}</div><div class="delta">à valider par l'analyste</div></div>
+</div>
+
+<div class="grid g-main">
+  <section class="panel lit-zone rise" style="--k: 2">
+    <div class="head">
+      <h2>Carte des comportements</h2>
+      <div class="legend">
+        <span><i class="lg-dot"></i>Session</span>
+        <span><i class="lg-dot big"></i>Sessions identiques</span>
+        <span><i class="lg-dot new"></i>Nouvelle campagne</span>
+        <span><i class="lg-ring"></i>Anomalie</span>
+      </div>
+    </div>
+    {{ ui.explain("Chaque point est une session d'intrusion, placée selon les commandes tapées : deux points proches = deux attaquants qui suivent le même script. Les zones délimitées sont les campagnes trouvées par l'IA, avec leur nom et leur nombre de sessions. Un point plus gros regroupe des sessions identiques. Les points cerclés sont des comportements jugés inhabituels. Survolez une zone ou une campagne à droite pour l'isoler, cliquez un point pour rejouer la session.") }}
+    <div id="ai-map" class="map"></div>
+    <div class="map-foot mono muted"><span>Position : similarité des commandes (projection t-SNE), les axes n'ont pas d'unité</span><span>{{ points | length }} sessions · {{ campaigns | length }} campagnes</span></div>
+    <script type="application/json" id="map-data">{{ points | tojson }}</script>
+    <script type="application/json" id="camp-data">{{ campaigns_min | tojson }}</script>
+  </section>
+
+  <section class="panel rise" style="--k: 3">
+    <div class="head"><h2>Campagnes</h2><span class="meta">{{ campaigns | length }}</span></div>
+    {{ ui.explain("Groupes de sessions qui exécutent le même enchaînement de commandes. Une campagne apparue récemment est signalée comme nouvelle : c'est souvent un nouveau botnet ou une nouvelle version d'un malware.") }}
+    <div class="camps">
+      {% for c in campaigns[:14] %}
+      <a class="camp {{ 'new' if c.is_new }}" href="/session/{{ c.example }}" data-camp="{{ c.id }}">
+        <div class="ct"><span class="mono">{{ c.label }}</span>{% if c.is_new %}<span class="tag acc">nouvelle</span>{% endif %}</div>
+        <div class="cm mono muted">{{ c.size }} sessions · {{ c.ips }} IP · {{ c.services | join(', ') }} · depuis {{ c.first_seen | day }}</div>
+        {% if c.unknown_ratio >= 0.3 %}<div class="cm mono"><span class="acc">{{ (100 * c.unknown_ratio) | round(0) | int }} %</span> <span class="muted">de commandes inconnues des règles</span></div>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="panel flush rise" style="--k: 4">
+  <div class="head"><h2>Sessions au comportement anormal</h2><span class="meta">Isolation Forest · {{ anomalies | length }}</span></div>
+  <p class="explain" style="padding: 0 20px">Le modèle apprend ce qu'est une attaque « habituelle » (nombre de commandes, rythme, commandes connues, téléchargements…) puis note chaque session de 0 à 100. Les raisons indiquent ce qui s'écarte le plus de la norme, comparé à la valeur habituelle.</p>
+  <table class="rows">
+    <thead><tr><th>Score</th><th>IP</th><th>Service</th><th>Début</th><th>Pourquoi c'est inhabituel</th><th>Campagne</th></tr></thead>
+    <tbody>
+    {% for a in anomalies %}
+    <tr data-href="/session/{{ a.session_id }}">
+      <td class="nw">{{ ui.score(a.score) }}</td>
+      <td class="mono nw">{{ a.ip }}</td>
+      <td class="svc">{{ a.service }}</td>
+      <td class="mono muted nw">{{ a.start | day }}</td>
+      <td>{% for r in a.reasons[:3] %}<div class="why"><span>{{ r.text }}</span> <span class="muted">· habituel {{ r.typical }}</span></div>{% else %}<span class="muted">combinaison inhabituelle de plusieurs critères</span>{% endfor %}</td>
+      <td class="mono muted">{{ a.campaign or 'isolée' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<div class="grid g-2">
+  <section class="panel flush rise" style="--k: 5">
+    <div class="head"><h2>Requêtes web inédites</h2><span class="meta">{{ http | length }}</span></div>
+    <p class="explain" style="padding: 0 20px">Requêtes de forme inhabituelle ou visant un chemin jamais demandé auparavant, qu'aucune signature ne reconnaît. Ce sont les meilleures candidates à l'exploitation d'une vulnérabilité récente.</p>
+    <table>
+      <thead><tr><th>Requête</th><th>IP</th><th>Signal</th></tr></thead>
+      <tbody>
+      {% for h in http %}
+      <tr><td class="mono break">{{ h.method }} {{ h.path }}{% if h.body %}<div class="muted" style="margin-top: 4px">{{ h.body[:160] }}</div>{% endif %}</td>
+        <td class="mono nw"><a href="/attacker/{{ h.ip }}">{{ h.ip }}</a></td>
+        <td>{% for s in h.signals %}<span class="tag acc">{{ s }}</span>{% endfor %}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">Rien d'inédit</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="panel flush rise" style="--k: 6">
+    <div class="head"><h2>Commandes inédites</h2><span class="meta">{{ meta.new_days }} derniers jours</span></div>
+    <p class="explain" style="padding: 0 20px">Commandes jamais vues avant et non reconnues par les règles ATT&amp;CK.</p>
+    <table class="rows">
+      <thead><tr><th>Commande</th><th class="r">IP</th><th>Apparue</th></tr></thead>
+      <tbody>
+      {% for n in novel %}
+      <tr data-href="/session/{{ n.session }}"><td class="mono break">{{ n.command }}</td><td class="r mono">{{ n.ips }}</td><td class="mono muted nw">{{ n.first_seen | ago }}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">Aucune</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<section class="panel rise" style="--k: 7">
+  <div class="head"><h2>Règles de détection proposées</h2><span class="meta">à valider avant intégration</span></div>
+  {{ ui.explain("L'IA déduit des expressions régulières de ce que les règles actuelles ratent. Elles ne sont jamais appliquées automatiquement : un analyste vérifie, choisit la technique ATT&CK, puis les ajoute à honeypot/mitre.py.") }}
+  <div class="grid g-2" style="margin-top: 0">
+    {% for r in rules %}
+    <div class="rule">
+      <div class="mono muted">{{ r.source }}</div>
+      <div class="snippet"><pre class="code">{{ r.regex }}</pre><button class="btn ghost copy" data-copy="{{ r.regex }}">Copier</button></div>
+      <div class="sec" style="font-size: 13px">{{ r.why }}</div>
+      <div class="mono muted" style="margin-top: 8px">{% for e in r.examples[:3] %}<div class="break">$ {{ e }}</div>{% endfor %}</div>
+    </div>
+    {% else %}<p class="empty">Aucune règle à proposer</p>{% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

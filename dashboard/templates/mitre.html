@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}MITRE ATT&amp;CK{% endblock %}
+{% block ranged %}data-ranged="1"{% endblock %}
+{% block h1 %}MITRE ATT&amp;CK{% endblock %}
+{% block crumb %}{{ observed }} techniques observées sur {{ catalog }} surveillées · {{ RANGES[key][1] }}{% endblock %}
+{% block toolbar %}{{ ui.ranges(key) }}{% endblock %}
+{% block body %}
+<section class="panel lit-zone rise">
+  <div class="head">
+    <h2>Matrice des techniques</h2>
+    <span class="scale">0<i></i>{{ tech_max | num }}</span>
+    <a class="meta" href="/export/attack-layer.json">Exporter vers ATT&amp;CK Navigator</a>
+  </div>
+  {{ ui.explain("MITRE ATT&CK est le référentiel mondial des comportements d'attaquants. Lisez de gauche à droite : de la reconnaissance jusqu'à l'impact. Les cases éteintes sont surveillées mais pas encore observées. Cliquez une case pour les preuves exactes.") }}
+  <div class="matrix">
+    {% set k = namespace(i=0) %}
+    {% for tactic, cells in matrix.items() %}
+    <div class="col">
+      <h3>{{ TACTIC_FR[tactic] }}<small>{{ cells | selectattr('n') | list | length }} / {{ cells | length }}</small></h3>
+      {% for c in cells %}
+      {% set k.i = k.i + 1 %}
+      {% set inten = ((c.n / tech_max) ** 0.5) if tech_max and c.n else 0 %}
+      <button type="button" class="cell {{ 'on' if c.n }}" data-tech="{{ c.id }}" style="--i: {{ '%.3f' | format(inten) }}; --k: {{ k.i }}">
+        <span class="id">{{ c.id }}</span><span class="nm">{{ c.name }}</span><span class="c">{{ c.n | num }}{% if c.ips %} · {{ c.ips }} IP{% endif %}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel flush rise" style="--k: 1">
+  <div class="head"><h2>Classement</h2></div>
+  <table class="rows">
+    <thead><tr><th>ID</th><th>Technique</th><th>Tactique</th><th class="r">Occurrences</th><th class="r">IP</th><th>Dernière fois</th></tr></thead>
+    <tbody>
+    {% for t in techs %}
+    <tr data-tech="{{ t.id }}">
+      <td class="mono acc">{{ t.id }}</td><td>{{ t.name }}</td><td class="sec">{{ TACTIC_FR.get(t.tactic, t.tactic) }}</td>
+      <td class="r mono">{{ t.n | num }}</td><td class="r mono">{{ t.ips | num }}</td><td class="mono muted">{{ t.last | ago }}</td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="empty">Aucune technique observée</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

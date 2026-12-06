@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Sessions{% endblock %}
+{% block ranged %}data-ranged="1"{% endblock %}
+{% block h1 %}Sessions{% endblock %}
+{% block crumb %}{{ rows | length }} affichées · {{ RANGES[key][1] }}{% endblock %}
+{% block toolbar %}{{ ui.ranges(key) }}{% endblock %}
+{% block body %}
+{% set base = '?r=' ~ key %}
+<div class="filters">
+  <nav class="seg">
+    <a href="{{ base }}{{ '&auth=1' if only_auth }}" class="{{ 'on' if not svc }}">Tous services</a>
+    {% for s in ['ssh', 'telnet', 'ftp'] %}<a href="{{ base }}&service={{ s }}{{ '&auth=1' if only_auth }}" class="{{ 'on' if svc == s }}">{{ s | upper }}</a>{% endfor %}
+  </nav>
+  <nav class="seg">
+    <a href="{{ base }}{{ '&service=' ~ svc if svc }}" class="{{ 'on' if not only_auth }}">Toutes</a>
+    <a href="{{ base }}{{ '&service=' ~ svc if svc }}&auth=1" class="{{ 'on' if only_auth }}">Intrusions seulement</a>
+  </nav>
+  <span class="muted" style="margin-left: auto"><span class="kbd">J</span> <span class="kbd">K</span> parcourir · <span class="kbd">↵</span> rejouer</span>
+</div>
+{{ ui.explain("Une session = une connexion. Les sessions avec commandes apparaissent en premier : ouvrez-en une pour rejouer ce que l'attaquant a tapé, comme s'il était devant vous.") }}
+<section class="panel flush rise">
+  <table class="rows">
+    <thead><tr><th>Début (UTC)</th><th>Durée</th><th>Service</th><th>IP</th><th>Compte</th><th>Client</th><th class="r">Cmd</th><th class="r">Tech.</th><th class="r">Fichiers</th></tr></thead>
+    <tbody>
+    {% for s in rows %}
+    <tr data-href="/session/{{ s.id }}">
+      <td class="mono">{{ s.start_ts | day }}</td>
+      <td class="mono muted">{{ (s.start_ts, s.end_ts) | dur }}</td>
+      <td class="svc">{{ s.service }}</td>
+      <td class="mono"><a href="/attacker/{{ s.src_ip }}">{{ s.src_ip }}</a></td>
+      <td class="mono">{% if s.authenticated %}<span class="bad">{{ s.username }}</span>{% else %}<span class="muted">refusé</span>{% endif %}</td>
+      <td class="mono muted">{{ s.client_version or '—' }}</td>
+      <td class="r mono {{ 'acc' if s.ncmd }}">{{ s.ncmd or '—' }}</td>
+      <td class="r mono">{{ s.ntech or '—' }}</td>
+      <td class="r mono">{{ s.nfiles or '—' }}</td>
+    </tr>
+    {% else %}<tr><td colspan="9" class="empty">Aucune session</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

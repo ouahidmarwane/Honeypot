@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Attaquants{% endblock %}
+{% block ranged %}data-ranged="1"{% endblock %}
+{% block h1 %}Attaquants{% endblock %}
+{% block crumb %}{{ rows | length }} IP · {{ RANGES[key][1] }}{% endblock %}
+{% block toolbar %}{{ ui.ranges(key) }}{% endblock %}
+{% block body %}
+<div class="grid g-12">
+  <div class="stack">
+    <section class="panel rise">
+      <div class="head"><h2>Profils</h2></div>
+      {{ ui.explain("Chaque IP reçoit un profil d'après ce qu'elle a fait : un mineur lance XMRig, un botnet IoT passe par Telnet et télécharge des binaires, un opérateur humain explore et tente de rebondir.") }}
+      {% set pmax = profiles[0][1] if profiles else 0 %}
+      <div class="rank">
+        {% for label, n in profiles %}
+        <div class="it {{ 'lead' if loop.first }}"><span class="k" style="font-family: var(--sans); font-size: 13px">{{ label }}</span><span class="n">{{ n }}</span>
+          <span class="bar"><i style="--w: {{ n | pct(pmax) }}%"></i></span></div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="panel rise" style="--k: 1">
+      <div class="head"><h2>Réseaux sources</h2><span class="meta">/24</span></div>
+      {{ ui.explain("Plusieurs IP dans le même /24 signalent souvent une même infrastructure (hébergeur, botnet).") }}
+      {% set nmax = nets[0][1] if nets else 0 %}
+      <div class="rank">
+        {% for net, n in nets %}
+        <div class="it {{ 'lead' if loop.first }}"><span class="k">{{ net }}</span><span class="n">{{ n }} IP</span>
+          <span class="bar"><i style="--w: {{ n | pct(nmax) }}%"></i></span></div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="panel rise" style="--k: 2">
+      <div class="head"><h2>Calcul du score</h2></div>
+      <dl class="kv mono" style="grid-template-columns: 1fr auto">
+        <dt>Intrusion réussie</dt><dd>+8</dd>
+        <dt>Malware déposé</dt><dd>+10</dd>
+        <dt>Technique distincte</dt><dd>+4</dd>
+        <dt>Commande (max 40)</dt><dd>+1,2</dd>
+        <dt>Tentative d'accès (max 50)</dt><dd>+0,4</dd>
+        <dt>Requête HTTP (max 30)</dt><dd>+0,3</dd>
+      </dl>
+      <p class="explain" style="margin: 16px 0 0">Score = 100 × (1 − e<sup>−points/70</sup>) : 70 points donnent 63, 140 points donnent 86. Un attaquant très actif reste ainsi distinguable d'un autre.</p>
+    </section>
+  </div>
+
+  <section class="panel flush rise" style="--k: 1">
+    <div class="head"><h2>Toutes les IP</h2><span class="meta"><span class="kbd">J</span> <span class="kbd">K</span> pour parcourir</span></div>
+    <table class="rows">
+      <thead><tr><th>IP</th><th>Menace</th><th>Profil</th><th>Services</th><th class="r" title="tentatives · acceptées">Accès</th><th class="r">Cmd</th><th class="r">Fichiers</th><th class="r">Tech.</th><th>Dernière activité</th></tr></thead>
+      <tbody>
+      {% for a in rows %}
+      <tr data-href="/attacker/{{ a.ip }}">
+        <td class="mono nw">{{ a.ip }}</td>
+        <td class="nw">{{ ui.score(a.score) }}</td>
+        <td class="nw">{{ a.profile }}</td>
+        <td class="svc nw">{{ a.services | join(' · ') }}</td>
+        <td class="r mono nw">{{ a.auths | num }}{% if a.ok %} <span class="bad">· {{ a.ok }}</span>{% endif %}</td>
+        <td class="r mono">{{ a.cmds | num }}</td>
+        <td class="r mono">{{ a.files or '—' }}</td>
+        <td class="r mono">{{ a.techniques | length }}</td>
+        <td class="mono muted nw">{{ a.last | ago }}</td>
+      </tr>
+      {% else %}<tr><td colspan="9" class="empty">Aucun attaquant sur la période</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

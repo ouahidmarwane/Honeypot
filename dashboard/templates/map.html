@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Carte des attaques{% endblock %}
+{% block ranged %}data-ranged="1"{% endblock %}
+{% block h1 %}Carte des attaques{% endblock %}
+{% block crumb %}{{ RANGES[key][1] }} · {{ n_countries }} pays · {{ located | num }} attaques{% endblock %}
+{% block toolbar %}{{ ui.ranges(key) }}{% endblock %}
+{% block body %}
+{% if not geo_ok %}
+<section class="panel rise">
+  <div class="head"><h2>Géolocalisation non installée</h2></div>
+  <p class="sec">Pour placer les vraies IP sur la carte, installez la base hors ligne DB-IP Lite (gratuite, aucune IP n'est envoyée à un service externe), puis redémarrez le dashboard :</p>
+  <pre class="code">pip install maxminddb
+python scripts/fetch_geo.py</pre>
+</section>
+{% endif %}
+
+<section class="panel flush map-panel rise" id="map-panel" style="--k: 1">
+  <div id="worldmap" class="worldmap"><p class="empty">Chargement de la carte…</p></div>
+
+  <div class="map-hud map-hud-tl">
+    <div class="map-title">Attaques dans le monde{% if demo %} <span class="demo-flag">lieux fictifs</span>{% endif %}</div>
+    <div class="legend">
+      <span><i class="sw dot"></i>Source</span>
+      <span><i class="sw target-sw"></i>Honeypot{% if data.target %} · {{ data.target.label }}{% endif %}</span>
+      <span><i class="sw acc"></i>Attaque</span>
+      <span><i class="sw web"></i>Exploit web</span>
+      <span><i class="sw bad"></i>Intrusion / malware</span>
+      <span><i class="sw inc-sw"></i>Incident public</span>
+    </div>
+  </div>
+
+  <div class="map-hud map-hud-tr map-ctl" role="toolbar" aria-label="Contrôles de la carte">
+    <button class="btn" type="button" data-map="in" title="Zoomer (+)">+</button>
+    <button class="btn" type="button" data-map="out" title="Dézoomer (−)">−</button>
+    <button class="btn" type="button" data-map="reset" title="Vue d'ensemble (0)">⟲</button>
+    <button class="btn" type="button" data-map="lines" title="Afficher / masquer les lignes (L)" aria-pressed="true">Lignes</button>
+    <button class="btn" type="button" data-map="incidents" title="Afficher / masquer les incidents publics (I)" aria-pressed="true">Incidents</button>
+    <button class="btn" type="button" data-map="full" title="Plein écran (P)">{{ ui.icon('external') }}</button>
+  </div>
+
+  <div class="map-hud map-hud-bl mono">
+    <span id="map-rate" class="map-rate">en attente</span>
+    <span class="muted">{{ located | num }} / {{ total | num }} localisées · {{ n_points }} sources</span>
+    {% if not demo and geo_ok %}<a href="https://db-ip.com" rel="noopener" target="_blank" class="muted">IP Geolocation by DB-IP</a>{% endif %}
+  </div>
+  <div class="map-hud map-hud-br muted">Molette : zoom · glisser : déplacer · double-clic : zoomer ici</div>
+  <script type="application/json" id="map-data">{{ data | tojson }}</script>
+</section>
+
+<div class="grid g-main">
+  <section class="panel news rise" id="news" style="--k: 2">
+    <div class="head">
+      <span class="led on news-led"></span>
+      <h2>Veille cyber en direct</h2>
+      <span class="meta" id="news-meta">connexion aux sources…</span>
+    </div>
+    <p class="explain">Les attaques rendues publiques dans le monde : l'actualité en temps réel (presse spécialisée, CERT-FR), puis les grandes attaques historiques documentées. Cliquez sur un incident pour tout voir : attaquant, mode opératoire, impact, failles, protections. Les losanges sur la carte situent ces incidents. Données réelles, indépendantes de la source choisie.</p>
+    <nav class="seg news-filter" aria-label="Filtrer par nature">
+      <a href="#" class="on" data-nf="">Tout</a>
+      <a href="#" data-nf="live">En direct</a>
+      <a href="#" data-nf="archive">Archives</a>
+      <a href="#" data-nf="critical">Critique</a>
+      <a href="#" data-nf="ransomware">Rançongiciel</a>
+      <a href="#" data-nf="leak">Fuite</a>
+      <a href="#" data-nf="vuln">Faille</a>
+      <a href="#" data-nf="apt">Espionnage</a>
+      <a href="#" data-nf="CERT-FR">CERT-FR</a>
+    </nav>
+    <div id="news-chat" class="chat" aria-live="polite"></div>
+    <div id="news-typing" class="typing" hidden><i></i><i></i><i></i><span>nouvelle information…</span></div>
+  </section>
+
+  <div class="stack">
+    <section class="panel rise" style="--k: 3">
+      <div class="head"><h2>Attaques sur le honeypot</h2><span class="meta">en direct</span></div>
+      <div id="map-feed" class="feed"><p class="empty">Les nouvelles attaques s'afficheront ici{% if demo %} (démarrez le capteur de démo){% endif %}</p></div>
+    </section>
+    <section class="panel rise" style="--k: 4">
+      <div class="head"><h2>Pays d'origine</h2><span class="meta">attaques sur la période</span></div>
+      {{ ui.rank(countries) }}
+    </section>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='news.js') }}" defer></script>
+
+<script src="{{ assets.d3 }}"></script>
+<script src="{{ assets.topojson }}"></script>
+<script src="{{ url_for('static', filename='map.js') }}" defer></script>
+{% endblock %}

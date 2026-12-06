@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Situation{% endblock %}
+{% block ranged %}data-ranged="1"{% endblock %}
+{% block h1 %}Situation{% endblock %}
+{% block crumb %}{{ RANGES[key][1] }}{% endblock %}
+{% block toolbar %}{{ ui.ranges(key) }}{% endblock %}
+{% block body %}
+<div class="grid g-stats">
+  {% for label, value, d, help, tone in kpis %}
+  <div class="panel stat rise" style="--k: {{ loop.index0 }}">
+    <div class="label">{{ label }}</div>
+    <div class="fig {{ 'bad' if tone == 'bad' and value }}" data-count="{{ value }}">{{ value | num }}</div>
+    <div class="delta">{% if d %}<b class="{{ d.dir }}">{{ d.txt }}</b> {{ d.rest }}{% else %}sur toute la période{% endif %}</div>
+    {{ ui.explain(help) }}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid g-main">
+  <section class="panel lit-zone rise" style="--k: 2">
+    <div class="head">
+      <h2>Activité des attaquants</h2>
+      <div class="legend">
+        <span><i class="sw"></i>Tentatives d'accès</span>
+        <span><i class="sw acc"></i>Commandes après intrusion</span>
+        <span><i class="sw dot"></i>Nouveau malware</span>
+      </div>
+    </div>
+    {{ ui.explain("Chaque point représente une " ~ tl.unit ~ ". La courbe grise montre le volume de brute-force, la verte ce que font les attaquants une fois entrés (échelle propre, plus basse). Les cercles sur l'axe marquent la première apparition d'un fichier malveillant. Survolez pour le détail.") }}
+    <div id="timeline" class="chart"></div>
+    <script type="application/json" id="tl-data">{{ tl | tojson }}</script>
+  </section>
+
+  <section class="panel rise" style="--k: 3">
+    <div class="head"><h2>En direct</h2><span class="meta">actualisé toutes les 5 s</span></div>
+    {{ ui.explain("Derniers événements captés. En rouge : un identifiant accepté, l'attaquant entre dans le faux shell. Cliquez pour ouvrir la session ou le fichier.") }}
+    <div id="feed" class="feed" data-since="{{ feed[0].ts if feed else '' }}">
+      {% for e in feed %}
+      {% set ok = e.kind == 'auth' and e.flag %}
+      <a class="ev {{ 'ok' if ok }} {{ 'file' if e.kind == 'file' }}"
+         href="{{ '/file/' ~ e.ref if e.kind == 'file' else ('/session/' ~ e.ref if e.ref else '/attacker/' ~ e.ip) }}">
+        <span class="t">{{ e.ts | hm }}</span>
+        <span class="k">{{ 'accès' if ok else {'auth': 'auth', 'cmd': 'cmd', 'http': 'http', 'file': 'fichier'}[e.kind] }}</span>
+        <span class="d"><b>{{ e.ip }}</b> {{ e.detail }}</span>
+      </a>
+      {% else %}<p class="empty">En attente du premier attaquant</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+{% if ai_meta %}
+<div class="grid g-12">
+  <section class="panel rise" style="--k: 4">
+    <div class="head"><h2>Détection IA</h2><a class="meta" href="/ai">Détail</a></div>
+    {{ ui.explain("Ce que l'IA a trouvé en dehors des signatures connues, à la dernière analyse (" ~ (ai_meta.run_at | ago) ~ ").") }}
+    <dl class="kv mono" style="grid-template-columns: 1fr auto">
+      <dt>Comportements anormaux</dt><dd class="acc">{{ ai_meta.anomalies }}</dd>
+      <dt>Nouvelles campagnes</dt><dd class="{{ 'acc' if ai_meta.new_campaigns }}">{{ ai_meta.new_campaigns }}</dd>
+      <dt>Requêtes web inédites</dt><dd>{{ ai_meta.http_unknown }}</dd>
+      <dt>Règles proposées</dt><dd>{{ ai_meta.rules }}</dd>
+    </dl>
+    {% for c in ai_new %}
+    <a class="camp new" href="/session/{{ c.example }}" style="margin-top: 16px"><div class="ct"><span class="mono">{{ c.label }}</span><span class="tag acc">nouvelle</span></div>
+      <div class="cm mono muted">{{ c.size }} sessions · {{ c.ips }} IP</div></a>
+    {% endfor %}
+  </section>
+  <section class="panel rise" style="--k: 5">
+    <div class="head"><h2>Recommandations prioritaires</h2><a class="meta" href="/recommendations">Toutes</a></div>
+    <div class="mini-recs">
+      {% for r in ai_recs %}
+      <a class="mini-rec p{{ r.priority }}" href="/recommendations#{{ r.id }}">
+        <span class="prio">{{ r.priority_label }}</span>
+        <span class="t">{{ r.title }}</span>
+        <span class="tag {{ 'acc' if r.source == 'IA' }}">{{ r.source }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endif %}
+
+<section class="panel lit-zone rise" style="--k: 4">
+  <div class="head">
+    <h2>Techniques MITRE ATT&amp;CK observées</h2>
+    <span class="scale">0<i></i>{{ tech_max | num }}</span>
+    <a class="meta" href="/mitre?r={{ key }}">Matrice détaillée</a>
+  </div>
+  {{ ui.explain("Chaque colonne est une tactique (le but de l'attaquant), chaque case une technique (comment il l'atteint). Plus une case est lumineuse, plus la technique a été vue. Cliquez une case pour voir les preuves et les IP.") }}
+  <div class="matrix compact">
+    {% set k = namespace(i=0) %}
+    {% for tactic, cells in matrix.items() %}
+    <div class="col">
+      {% set seen = cells | selectattr('n') | list %}
+      <h3>{{ TACTIC_FR[tactic] }}<small>{{ cells | sum(attribute='n') | num }}</small></h3>
+      {% if not seen %}<p class="muted mono" style="font-size: 11px; margin: 0">rien observé</p>{% endif %}
+      {% for c in seen[:5] %}
+      {% set k.i = k.i + 1 %}
+      {% set inten = ((c.n / tech_max) ** 0.5) if tech_max and c.n else 0 %}
+      <button type="button" class="cell {{ 'on' if c.n }}" data-tech="{{ c.id }}" title="{{ c.id }} {{ c.name }}"
+              style="--i: {{ '%.3f' | format(inten) }}; --k: {{ k.i }}">
+        <span class="id">{{ c.id }}</span><span class="nm">{{ c.name }}</span><span class="c">{{ c.n | num }}</span>
+      </button>
+      {% endfor %}
+      {% if seen | length > 5 %}<a class="muted mono" style="font-size: 11px" href="/mitre?r={{ key }}">+{{ seen | length - 5 }} autres</a>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="grid g-3">
+  <section class="panel rise" style="--k: 5">
+    <div class="head"><h2>Chaîne d'attaque</h2><span class="meta">IP distinctes</span></div>
+    {{ ui.explain("Combien d'attaquants franchissent chaque étape. La chute entre deux étapes montre où ils s'arrêtent : la plupart ne font que tester des mots de passe.") }}
+    {% set top_n = chain[0].n or 1 %}
+    <div class="chain">
+      {% for s in chain %}
+      <div class="st {{ 'hot' if s.label == 'Intrusion' }} {{ 'lit' if s.label in ('Dépôt d\'outil', 'Persistance') }}" title="{{ s.help }}">
+        <div class="lb">{{ s.label }}</div>
+        <div class="tr"><i style="--w: {{ s.n | pct(top_n) }}%; --d: {{ loop.index0 * 90 }}ms"></i></div>
+        <div class="n">{{ s.n | num }}</div>
+        {% if not loop.first %}<div class="conv">{{ ((100 * s.n / (chain[loop.index0 - 1].n or 1)) | round(0) | int) }} % de l'étape précédente</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel rise" style="--k: 6">
+    <div class="head"><h2>Attaquants les plus dangereux</h2><a class="meta" href="/attackers?r={{ key }}">Tous</a></div>
+    {{ ui.explain("Classés par score de menace (0 à 100) : une intrusion, des commandes, un malware déposé et des techniques variées pèsent plus que le simple volume.") }}
+    <table class="rows">
+      <tbody>
+      {% for a in top %}
+      <tr data-href="/attacker/{{ a.ip }}">
+        <td class="mono">{{ a.ip }}<div class="muted" style="font-family: var(--sans); margin-top: 2px">{{ a.profile }}</div></td>
+        <td class="r">{{ ui.score(a.score) }}</td>
+      </tr>
+      {% else %}<tr><td class="empty">Aucun attaquant sur la période</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel rise" style="--k: 7">
+    <div class="head"><h2>Profils et services</h2></div>
+    {{ ui.explain("Le profil est déduit automatiquement du comportement de chaque IP. La barre montre quels services leurres sont le plus visés.") }}
+    {% set svc_total = services.values() | sum %}
+    {% set svc_sorted = services.items() | sort(attribute='1', reverse=True) %}
+    <div class="split">{% for s, n in svc_sorted %}<i style="--f: {{ n or 0.0001 }}"></i>{% endfor %}</div>
+    <div class="split-legend">
+      {% for s, n in svc_sorted %}<div><span class="sq"></span>{{ s | upper if s != 'http' else 'HTTP (requêtes)' }}<b>{{ n | num }}</b></div>{% endfor %}
+    </div>
+    <div style="margin-top: 24px">
+      <div class="rank">
+        {% set pmax = profiles[0][1] if profiles else 0 %}
+        {% for label, n in profiles %}
+        <div class="it {{ 'lead' if loop.first }}"><span class="k" style="font-family: var(--sans); font-size: 13px">{{ label }}</span><span class="n">{{ n }}</span>
+          <span class="bar"><i style="--w: {{ n | pct(pmax) }}%"></i></span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

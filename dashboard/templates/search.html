@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Recherche{% endblock %}
+{% block h1 %}Recherche{% endblock %}
+{% block crumb %}{{ term }}{% endblock %}
+{% block body %}
+{% if term | length < 2 %}
+<p class="empty">Tapez au moins 2 caractères : une IP, un hash, une commande, un nom d'utilisateur ou un mot de passe</p>
+{% else %}
+<div class="grid g-2">
+  <section class="panel rise">
+    <div class="head"><h2>Adresses IP</h2><span class="meta">{{ res.ips | length }}</span></div>
+    <div class="rank">{% for r in res.ips %}<a class="it" href="/attacker/{{ r.k }}"><span class="k">{{ r.k }}</span></a>{% else %}<p class="empty">Aucune</p>{% endfor %}</div>
+  </section>
+  <section class="panel rise" style="--k: 1">
+    <div class="head"><h2>Fichiers</h2><span class="meta">{{ res.files | length }}</span></div>
+    <div class="rank">{% for r in res.files %}<a class="it" href="/file/{{ r.sha256 }}"><span class="k">{{ r.sha256[:16] }}… · {{ r.source }}</span><span class="n">{{ r.filetype }}</span></a>{% else %}<p class="empty">Aucun</p>{% endfor %}</div>
+  </section>
+  <section class="panel rise" style="--k: 2">
+    <div class="head"><h2>Commandes</h2><span class="meta">{{ res.cmds | length }}</span></div>
+    <div class="rank">{% for r in res.cmds %}<a class="it" href="/session/{{ r.sid }}"><span class="k">{{ r.command }}</span><span class="n">{{ r.n }}×</span></a>{% else %}<p class="empty">Aucune</p>{% endfor %}</div>
+  </section>
+  <section class="panel rise" style="--k: 3">
+    <div class="head"><h2>Identifiants</h2><span class="meta">{{ res.creds | length }}</span></div>
+    <div class="rank">{% for r in res.creds %}<div class="it"><span class="k">{{ r.username }} / {{ r.password }}</span><span class="n">{{ r.n | num }}×</span></div>{% else %}<p class="empty">Aucun</p>{% endfor %}</div>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
