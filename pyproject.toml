@@ -1,2 +1,2 @@
 [tool.vercel]
-entrypoint = "dashboard.app:app"
+entrypoint = "app:app"
