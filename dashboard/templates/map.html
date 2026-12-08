@@ -45,7 +45,7 @@ python scripts/fetch_geo.py</pre>
     {% if not demo and geo_ok %}<a href="https://db-ip.com" rel="noopener" target="_blank" class="muted">IP Geolocation by DB-IP</a>{% endif %}
   </div>
   <div class="map-hud map-hud-br muted">Molette : zoom · glisser : déplacer · double-clic : zoomer ici</div>
-  <script type="application/json" id="map-data">{{ data | tojson }}</script>
+  <script type="application/json" id="world-data">{{ data | tojson }}</script>
 </section>
 
 <div class="grid g-main">

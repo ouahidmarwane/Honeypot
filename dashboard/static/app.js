@@ -306,8 +306,8 @@
   }
 
   /* ------------------------------------------------------- carte des comportements (IA) */
-  const mapData = $("#map-data");
-  if (mapData) drawMap($("#ai-map"), JSON.parse(mapData.textContent));
+  const mapData = $("#map-data"), aiMap = $("#ai-map");
+  if (mapData && aiMap) drawMap(aiMap, JSON.parse(mapData.textContent));
 
   /* Carte en « territoires » : chaque campagne est une zone délimitée et nommée,
      les sessions identiques fusionnent en un seul point dont la taille donne le nombre. */

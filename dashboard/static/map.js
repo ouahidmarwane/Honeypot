@@ -5,7 +5,8 @@
   const el = document.getElementById("worldmap");
   if (!el) return;
   const panel = document.getElementById("map-panel");
-  const data = JSON.parse(document.getElementById("map-data").textContent);
+  // « map-data » : ancien nom, encore servi par un dashboard pas redémarré depuis la mise à jour du gabarit
+  const data = JSON.parse((document.getElementById("world-data") || document.getElementById("map-data")).textContent);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = (n) => Math.round(n).toLocaleString("fr-FR").replace(/ | /g, " ");
   const plural = (n, w) => `${fmt(n)} ${w}${n > 1 ? "s" : ""}`;

@@ -346,7 +346,10 @@ def find_org(victim: str | None, product: str | None, title: str) -> dict | None
             if rx.search(text):
                 return {"name": victim if role == "Cible probable" else name, "domain": domain, "role": role}
         if role == "Cible probable":
-            return {"name": victim, "domain": None, "role": role}
+            # nom d'un seul mot (« Mixpanel ») : on tente nom.com pour le logo ; s'il n'existe pas,
+            # le navigateur affiche les initiales
+            guess = f"{victim.lower()}.com" if re.fullmatch(r"[A-Za-z][A-Za-z0-9]{2,19}", victim) else None
+            return {"name": victim, "domain": guess, "role": role}
     return None
 
 

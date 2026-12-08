@@ -56,7 +56,7 @@ TYPES = [  # (clé, libellé, motif) : un article peut avoir plusieurs natures
     ("attack", "Cyberattaque", r"cyber-?attaque|cyber-?attack|\bhacked\b|piratage|pirat[ée]e?s?\b|intrusion|compromised|compromis(e|sion)\b|security incident|incident de s[ée]curit[ée]"),
     ("ransomware", "Rançongiciel", r"ransomware|ran[cç]ongiciel|lockbit|blackcat|alphv|akira|cl0p|\bclop\b|black ?basta|ransomhub|qilin|medusa ransomware|play ransomware|rhysida|8base"),
     ("leak", "Fuite de données", r"data breach|breach|leak(ed|s)?\b|exposed (data|records|database)|stolen data|fuite de donn[ée]es|donn[ée]es (vol[ée]es|d[ée]rob[ée]es|expos[ée]es)|exfiltr"),
-    ("vuln", "Faille", r"\bcve-\d{4}-\d+|zero-day|0-day|vulnerabilit|vuln[ée]rabilit|\bflaw\b|faille|\bexploit(ed|ation|s)?\b|patch(es|ed)?\b|correctif"),
+    ("vuln", "Faille", r"\bcve-\d{4}-\d+|zero-day|0-day|vulnerabilit|vuln[ée]rabilit|\bflaws?\b|failles?\b|\bexploit(ed|ation|s)?\b|patch(es|ed)?\b|correctif"),
     ("ddos", "DDoS", r"\bddos\b|d[ée]ni de service"),
     ("phishing", "Phishing", r"phishing|hame[cç]onnage|smishing|vishing|credential harvest"),
     ("malware", "Malware", r"malware|trojan|botnet|backdoor|infostealer|stealer|logiciel malveillant|\brat\b|loader|wiper|cheval de troie"),

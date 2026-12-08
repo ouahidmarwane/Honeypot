@@ -27,7 +27,9 @@
   const longDate = (ts) => new Date(ts).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   function hue(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
   const initials = (name) => name.replace(/[^\p{L}\p{N}\s&-]/gu, "").split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-  const orgName = (it) => it.org?.name || it.victim || it.product || "Organisation non identifiée";
+  // article sans organisation nommée : on affiche la source (le média) plutôt que « non identifiée »
+  const hasOrg = (it) => Boolean(it.org?.name || it.victim || it.product);
+  const orgName = (it) => it.org?.name || it.victim || it.product || it.source;
 
   function logo(it, size) {
     const name = orgName(it);
@@ -84,7 +86,7 @@
         </div>
         <div class="chips">${it.severity === "critical" ? '<span class="sev">critique</span>' : ""}${chips(it)}</div>
         <p class="title">${esc(it.title)}</p>
-        <div class="src">${it.archive ? "Archive · incident documenté" : esc(it.source)}${it.cves.length ? ` · ${esc(it.cves.join(", "))}` : ""}</div>
+        <div class="src">${it.archive ? "Archive · incident documenté" : hasOrg(it) ? esc(it.source) : "aucune organisation citée"}${it.cves.length ? ` · ${esc(it.cves.join(", "))}` : ""}</div>
       </div>`;
     el.hidden = !matches(it, filter);
     return el;
@@ -126,7 +128,7 @@
       <h4 class="inc-title">${esc(it.title)}</h4>
       ${it.summary ? `<p class="inc-sum">${esc(it.summary)}</p>` : ""}
       <dl class="kv inc-kv">
-        ${row("Organisation", esc(orgName(it)) + (it.org?.role ? ` <span class="muted">(${esc(it.org.role.toLowerCase())})</span>` : ""))}
+        ${hasOrg(it) ? row("Organisation", esc(orgName(it)) + (it.org?.role ? ` <span class="muted">(${esc(it.org.role.toLowerCase())})</span>` : "")) : ""}
         ${row("Secteur", esc(d.sector))}
         ${row("Où", it.country ? `${flag(it.country)} ${esc(it.country.name)}${it.archive || it.country.precise ? "" : ' <span class="muted">(pays cité dans l\'article)</span>'}` : '<span class="muted">non précisé</span>')}
         ${row("Quand", esc(longDate(it.ts)))}
