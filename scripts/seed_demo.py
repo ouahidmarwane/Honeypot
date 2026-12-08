@@ -216,18 +216,19 @@ def guess_type(data: bytes) -> str:
     return g(data)
 
 
-def main():
-    if OUT.exists():
-        shutil.rmtree(OUT)
-    (OUT / "quarantine").mkdir(parents=True)
-    db = sqlite3.connect(OUT / "honeypot.db")
+def main(out_dir: Path | None = None):
+    out = Path(out_dir) if out_dir else OUT
+    if out.exists():
+        shutil.rmtree(out)
+    (out / "quarantine").mkdir(parents=True)
+    db = sqlite3.connect(out / "honeypot.db")
     db.executescript(SCHEMA)
-    open(OUT / "events.jsonl", "w").close()
+    open(out / "events.jsonl", "w").close()
 
     shas = {}
     for name, (src, data) in ARTIFACTS.items():
         sha = hashlib.sha256(data).hexdigest()
-        (OUT / "quarantine" / sha).write_bytes(data)
+        (out / "quarantine" / sha).write_bytes(data)
         shas[name] = (sha, len(data), guess_type(data), src)
 
     def tech_rows(t, sid, ip, service, techs, evidence):
@@ -403,7 +404,7 @@ def main():
     counts = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
               for t in ("sessions", "auth", "commands", "files", "http_requests", "techniques", "demo_truth")}
     db.close()
-    print("Base de démo créée dans", OUT)
+    print("Base de démo créée dans", out)
     print(counts)
 
 

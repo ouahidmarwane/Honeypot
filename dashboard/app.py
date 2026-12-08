@@ -60,6 +60,11 @@ def _sources() -> dict[str, Path]:
                 k, v = part.split("=", 1)
                 out[k.strip()] = Path(v.strip()).resolve()
         return out
+    if os.getenv("VERCEL"):
+        tmp_base = Path("/tmp")
+        return {"honeypot": Path(os.getenv("HP_DATA_DIR", tmp_base / "hp-data")).resolve(),
+                "vms": Path(os.getenv("HP_VM_DATA_DIR", tmp_base / "hp-vms")).resolve(),
+                "demo": Path(os.getenv("HP_DEMO_DATA_DIR", tmp_base / "hp-demo")).resolve()}
     base = config.DATA_DIR.parent
     return {"honeypot": config.DATA_DIR,
             "vms": Path(os.getenv("HP_VM_DATA_DIR", base / "data-vms")).resolve(),
@@ -74,7 +79,8 @@ def source() -> str:
     if "src" not in g:
         chosen = request.cookies.get("hp_src")
         if chosen not in SOURCES:
-            chosen = next((k for k, p in SOURCES.items() if (p / "honeypot.db").exists()), next(iter(SOURCES)))
+            fallback = "demo" if os.getenv("VERCEL") and "demo" in SOURCES else next(iter(SOURCES))
+            chosen = next((k for k, p in SOURCES.items() if (p / "honeypot.db").exists()), fallback)
         g.src = chosen
     return g.src
 
@@ -127,6 +133,19 @@ def q1(sql, args=()):
     return (row[0] if row else 0) or 0
 
 
+def _ensure_vercel_demo() -> None:
+    if not os.getenv("VERCEL") or source() != "demo":
+        return
+    demo_dir = SOURCES["demo"]
+    if (demo_dir / "honeypot.db").exists():
+        return
+    try:
+        from scripts.seed_demo import main as seed_demo
+        seed_demo(demo_dir)
+    except Exception:
+        pass
+
+
 @app.before_request
 def auth():
     if not DASH_PASSWORD:
@@ -135,6 +154,7 @@ def auth():
     if not (a and hmac.compare_digest(a.username or "", DASH_USER)
             and hmac.compare_digest(a.password or "", DASH_PASSWORD)):
         return Response("Authentification requise", 401, {"WWW-Authenticate": 'Basic realm="honeypot"'})
+    _ensure_vercel_demo()
     # source VMs encore vide : la page Capteurs reste accessible pour déclarer la première VM
     if not request.path.startswith(("/source/", "/static/", "/sensors")) and not src_db().exists():
         return render_template("empty.html"), 200
