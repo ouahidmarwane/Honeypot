@@ -12,14 +12,17 @@ import json
 import math
 import os
 import re
+import shutil
 import sqlite3
+import threading
 import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote as _urlquote
 
-from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, session
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request
+from flask import session as login_session  # renommé : la route /session/<sid> définit déjà une fonction session()
 
 from honeypot import config
 from honeypot.mitre import CATALOG
@@ -148,17 +151,33 @@ def q1(sql, args=()):
     return (row[0] if row else 0) or 0
 
 
+_seed_lock = threading.Lock()
+
+
 def _ensure_vercel_demo() -> None:
+    """Génère la démo dans /tmp au premier appel d'une instance Vercel.
+
+    Écriture atomique : la base est construite dans un dossier temporaire puis renommée, sous verrou.
+    Sinon, les requêtes simultanées du premier chargement (page, favicon…) liraient une base à moitié
+    écrite, ou une seconde génération effacerait le dossier pendant que la première l'utilise.
+    """
     if not os.getenv("VERCEL") or source() != "demo":
         return
     demo_dir = SOURCES["demo"]
     if (demo_dir / "honeypot.db").exists():
         return
-    try:
-        from scripts.seed_demo import main as seed_demo
-        seed_demo(demo_dir)
-    except Exception:
-        pass
+    with _seed_lock:
+        if (demo_dir / "honeypot.db").exists():
+            return
+        work = demo_dir.with_name(f"{demo_dir.name}.build-{os.getpid()}")
+        try:
+            from scripts.seed_demo import main as seed_demo
+            seed_demo(work)
+            shutil.rmtree(demo_dir, ignore_errors=True)  # reste éventuel d'une génération interrompue
+            os.replace(work, demo_dir)
+        except Exception:
+            app.logger.exception("Génération de la démo impossible dans %s", demo_dir)
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def _check_credentials(user: str, password: str) -> bool:
@@ -174,7 +193,7 @@ def _session_tag() -> str:
 
 
 def logged_in() -> bool:
-    if hmac.compare_digest(str(session.get("auth", "")), _session_tag()):
+    if hmac.compare_digest(str(login_session.get("auth", "")), _session_tag()):
         return True
     a = request.authorization  # Basic Auth toujours acceptée pour les scripts (curl, exports), sans fenêtre du navigateur
     return bool(a and _check_credentials(a.username, a.password))
@@ -829,16 +848,16 @@ def login():
         return render_template("login.html", next=nxt, user=user,
                                error="Identifiant ou mot de passe incorrect."), 401
     _login_fails.pop(ip, None)
-    session.clear()
-    session.permanent = True
-    session["auth"] = _session_tag()
+    login_session.clear()
+    login_session.permanent = True
+    login_session["auth"] = _session_tag()
     return redirect(nxt)
 
 
 @app.route("/logout", methods=["POST"])
 def logout():
     check_csrf()
-    session.clear()
+    login_session.clear()
     return redirect("/login")
 
 
