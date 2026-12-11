@@ -1,0 +1,16 @@
+# Jamais envoyé sur Vercel (vraies données d'attaque, secrets, code inutile au dashboard)
+.env
+.env.*
+!.env.example
+data/
+data-dev/
+data-vms/
+data-demo/
+certs/
+geoip/
+agent/
+analyzer/
+tests/
+docs/
+**/__pycache__/
+.pytest_cache/

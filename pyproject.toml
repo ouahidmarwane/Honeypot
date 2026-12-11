@@ -1,2 +1,13 @@
+[project]
+name = "honeypot-dashboard"
+version = "0.1.0"
+requires-python = ">=3.11"
+# Dépendances du seul dashboard (déploiement Vercel de la démo). Le Docker du VPS
+# continue d'utiliser requirements.txt (honeypot, analyseur IA, collecteur).
+dependencies = [
+    "flask>=3.0,<4",
+    "maxminddb>=2.5,<3",
+]
+
 [tool.vercel]
 entrypoint = "app:app"
