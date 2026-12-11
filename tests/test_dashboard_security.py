@@ -15,6 +15,34 @@ def test_security_headers_on_every_response():
     assert r.headers["Referrer-Policy"] == "no-referrer"
 
 
+def test_login_page_flow():
+    c = dash.app.test_client()
+    r = c.get("/sessions")
+    assert r.status_code == 302 and r.headers["Location"].startswith("/login?next=/sessions")
+    assert c.get("/api/map/live").status_code == 401           # API : 401 JSON, pas de redirection
+    assert c.get("/login").status_code == 200
+    # sans jeton CSRF : refusé
+    assert c.post("/login", data={"username": "analyst", "password": "test-password-long-enough"}).status_code == 403
+    bad = c.post("/login", data={"username": "analyst", "password": "nope", "csrf": dash.csrf_token()})
+    assert bad.status_code == 401 and "incorrect" in bad.data.decode()
+    ok = c.post("/login", data={"username": "analyst", "password": "test-password-long-enough",
+                                "csrf": dash.csrf_token(), "next": "//evil.example/"})
+    assert ok.status_code == 302 and ok.headers["Location"] == "/"  # redirection ouverte refusée
+    assert c.get("/login").status_code == 302                    # déjà connecté
+    c.post("/logout", data={"csrf": dash.csrf_token()})
+    assert c.get("/sessions").status_code == 302
+
+
+def test_login_rate_limit():
+    dash._login_fails.clear()
+    c = dash.app.test_client()
+    for _ in range(dash.LOGIN_MAX_FAILS):
+        c.post("/login", data={"username": "x", "password": "y", "csrf": dash.csrf_token()})
+    r = c.post("/login", data={"username": "analyst", "password": "test-password-long-enough", "csrf": dash.csrf_token()})
+    assert r.status_code == 429
+    dash._login_fails.clear()
+
+
 def test_no_inline_event_handlers_in_frontend():
     root = os.path.join(os.path.dirname(dash.__file__))
     import re

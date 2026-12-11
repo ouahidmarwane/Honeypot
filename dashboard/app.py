@@ -13,12 +13,13 @@ import math
 import os
 import re
 import sqlite3
+import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
-
 from pathlib import Path
+from urllib.parse import quote as _urlquote
 
-from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, session
 
 from honeypot import config
 from honeypot.mitre import CATALOG
@@ -28,6 +29,20 @@ from . import demo_live, geo, news
 app = Flask(__name__)
 DASH_USER = os.getenv("HP_DASH_USER", "analyst")
 DASH_PASSWORD = os.getenv("HP_DASH_PASSWORD")
+
+# Session signée : la clé est dérivée du mot de passe (stable entre instances serverless, sans secret
+# supplémentaire) sauf si HP_DASH_SECRET est fourni. Changer le mot de passe invalide toutes les sessions.
+app.secret_key = os.getenv("HP_DASH_SECRET") or hmac.new((DASH_PASSWORD or "").encode(), b"hp-session-v1", "sha256").hexdigest()
+app.config.update(
+    SESSION_COOKIE_NAME="hp_session",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=bool(os.getenv("VERCEL")) or os.getenv("HP_DASH_SECURE_COOKIE", "").lower() in ("1", "true", "yes"),
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+)
+PUBLIC_PATHS = ("/login", "/static/")
+LOGIN_MAX_FAILS, LOGIN_WINDOW = 5, 600  # 5 échecs par IP sur 10 min (par instance : frein, pas garantie)
+_login_fails: dict[str, list[float]] = {}
 
 TACTICS = ["Reconnaissance", "Initial Access", "Execution", "Persistence", "Privilege Escalation",
            "Defense Evasion", "Credential Access", "Discovery", "Lateral Movement",
@@ -146,14 +161,41 @@ def _ensure_vercel_demo() -> None:
         pass
 
 
+def _check_credentials(user: str, password: str) -> bool:
+    # les deux comparaisons sont toujours faites : pas d'indice par le temps de réponse
+    ok_user = hmac.compare_digest((user or "").encode(), DASH_USER.encode())
+    ok_pass = hmac.compare_digest((password or "").encode(), (DASH_PASSWORD or "").encode())
+    return ok_user and ok_pass
+
+
+def _session_tag() -> str:
+    """Empreinte liée au compte : une session ouverte avant un changement de mot de passe n'est plus valide."""
+    return hmac.new(app.secret_key.encode(), f"{DASH_USER}:{DASH_PASSWORD}".encode(), "sha256").hexdigest()[:32]
+
+
+def logged_in() -> bool:
+    if hmac.compare_digest(str(session.get("auth", "")), _session_tag()):
+        return True
+    a = request.authorization  # Basic Auth toujours acceptée pour les scripts (curl, exports), sans fenêtre du navigateur
+    return bool(a and _check_credentials(a.username, a.password))
+
+
+def _safe_next(target: str | None) -> str:
+    if not target or not target.startswith("/") or target.startswith("//") or target.startswith("/login"):
+        return "/"
+    return target
+
+
 @app.before_request
 def auth():
     if not DASH_PASSWORD:
         return Response("HP_DASH_PASSWORD non défini : dashboard désactivé", 503)
-    a = request.authorization
-    if not (a and hmac.compare_digest(a.username or "", DASH_USER)
-            and hmac.compare_digest(a.password or "", DASH_PASSWORD)):
-        return Response("Authentification requise", 401, {"WWW-Authenticate": 'Basic realm="honeypot"'})
+    if request.path.startswith(PUBLIC_PATHS):
+        return None
+    if not logged_in():
+        if request.path.startswith(("/api/", "/export/")) or request.method not in ("GET", "HEAD"):
+            return jsonify(error="authentification requise"), 401
+        return redirect("/login?next=" + _urlquote(request.full_path.rstrip("?")))
     _ensure_vercel_demo()
     # source VMs encore vide : la page Capteurs reste accessible pour déclarer la première VM
     if not request.path.startswith(("/source/", "/static/", "/sensors")) and not src_db().exists():
@@ -751,6 +793,53 @@ def check_csrf():
         abort(403)
     if not hmac.compare_digest(request.form.get("csrf", ""), csrf_token()):
         abort(403)
+
+
+def _client_ip() -> str:
+    # derrière Vercel, l'IP du client est la première de X-Forwarded-For ; ailleurs, l'adresse de la connexion
+    fwd = request.headers.get("X-Forwarded-For", "") if os.getenv("VERCEL") else ""
+    return fwd.split(",")[0].strip() or request.remote_addr or "?"
+
+
+def _too_many_fails(ip: str) -> bool:
+    cutoff = time.monotonic() - LOGIN_WINDOW
+    recent = [t for t in _login_fails.get(ip, []) if t > cutoff]
+    if recent:
+        _login_fails[ip] = recent
+    else:
+        _login_fails.pop(ip, None)
+    return len(recent) >= LOGIN_MAX_FAILS
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    nxt = _safe_next(request.values.get("next"))
+    if request.method == "GET":
+        if logged_in():
+            return redirect(nxt)
+        return render_template("login.html", next=nxt, error=None, user="")
+    check_csrf()
+    ip = _client_ip()
+    user = request.form.get("username", "")[:128]
+    if _too_many_fails(ip):
+        return render_template("login.html", next=nxt, user=user,
+                               error="Trop de tentatives. Réessayez dans quelques minutes."), 429
+    if not _check_credentials(user, request.form.get("password", "")):
+        _login_fails.setdefault(ip, []).append(time.monotonic())
+        return render_template("login.html", next=nxt, user=user,
+                               error="Identifiant ou mot de passe incorrect."), 401
+    _login_fails.pop(ip, None)
+    session.clear()
+    session.permanent = True
+    session["auth"] = _session_tag()
+    return redirect(nxt)
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    check_csrf()
+    session.clear()
+    return redirect("/login")
 
 
 def _vmstore():
